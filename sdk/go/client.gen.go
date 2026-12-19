@@ -14095,6 +14095,7 @@ var operationPolicies = map[string]operationPolicy{
 	"knowledge.add":                          {idempotent: true, readOnly: false, replays: true},
 	"knowledge.bulk_add":                     {idempotent: true, readOnly: false, replays: true},
 	"knowledge.bulk_delete":                  {idempotent: true, readOnly: false, replays: true},
+	"knowledge.catalog":                      {idempotent: true, readOnly: true, replays: true},
 	"knowledge.citations.check":              {idempotent: true, readOnly: true, replays: true},
 	"knowledge.corrections.apply":            {idempotent: true, readOnly: false, replays: true},
 	"knowledge.corrections.cancel":           {idempotent: true, readOnly: false, replays: true},
