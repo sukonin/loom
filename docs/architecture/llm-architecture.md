@@ -921,7 +921,7 @@ further item, since a client it built before then still sends. An item already s
 finishes with that client: `conversation_titler` writes the title, `reflection_distill`
 the label or reflection, and `code_summary` the cards in flight. The pass leaves the item
 whose model step was refused as it was: `observe_extract` marks none of its observations
-done, so they stay marked ready; `link_suggestions` gives the claimed job its attempt back;
+done, so the session is taken again; `link_suggestions` gives the claimed job its attempt back;
 `structured_profile` puts the user back with no wait; `conflict_resolver` leaves the row
 owed; `profile_consolidation`, `query_history` and `code_summary` record no failure, and
 a definition draft keeps no claim. A code-index purge does not wait on `code_summary`

@@ -39,6 +39,7 @@ from server.workers.registry import (
     FIRST_PASS_DUE_TIMEOUT_SECONDS,
     WorkerSpec,
     enabled_workers,
+    held_for_llm,
 )
 from server.workers.status import get_registry, public_counts_of, set_worker_identity
 
@@ -333,7 +334,7 @@ class WorkerSupervisor:
             await self._sleep_or_drain(stagger)
 
         while not self._stopping.is_set():
-            if (held := _held_back_seconds(spec)) is not None:
+            if (held := _hold_back(spec)) is not None:
                 await self._sleep_or_drain(held)
                 continue
             started = time.monotonic()
@@ -356,7 +357,7 @@ class WorkerSupervisor:
                     # Read again once admitted: the configuration applied while the
                     # worker waited at a closed model-work gate may set
                     # LOOM_LLM_PROVIDER=none, and then no pass runs.
-                    llm_held = _llm_held(spec)
+                    llm_held = held_for_llm(spec.needs_llm)
                     if not llm_held:
                         # Maintenance waiting consumes neither the pass deadline
                         # nor its duration/accounting. An admitted pass finishes
@@ -368,7 +369,7 @@ class WorkerSupervisor:
                 if llm_held:
                     # Nothing ran, so nothing is recorded; the wait starts once both
                     # gates are left, so it holds no admission.
-                    await self._sleep_or_drain(_llm_hold_seconds(spec))
+                    await self._sleep_or_drain(_hold_for_llm(spec))
                     continue
                 in_pass = False
                 failures.ordinary = _after_pass(
@@ -462,7 +463,7 @@ def _runs_sharded(spec: WorkerSpec) -> bool:
     return leader.runs_shards() and spec.sharded
 
 
-def _held_back_seconds(spec: WorkerSpec) -> float | None:
+def _hold_back(spec: WorkerSpec) -> float | None:
     """How long to wait before looking again when no pass may start now, else None. A
     holder that missed its renewals (a pause, a stalled network) starts nothing until it
     renews: another process may hold the lease by now, and its lease loop stops or resumes
@@ -472,19 +473,14 @@ def _held_back_seconds(spec: WorkerSpec) -> float | None:
     on (`_begin_loop`), so an LLM configured at runtime starts it within a minute."""
     if not _lease_fresh(spec):
         return _STALE_LEASE_RECHECK_SECONDS
-    if _llm_held(spec):
-        return _llm_hold_seconds(spec)
+    if held_for_llm(spec.needs_llm):
+        return _hold_for_llm(spec)
     return None
 
 
-def _llm_held(spec: WorkerSpec) -> bool:
-    """The worker's purpose needs an LLM and LOOM_LLM_PROVIDER=none runs no server-side
-    LLM job."""
-    return spec.needs_llm and settings.llm_disabled()
-
-
-def _llm_hold_seconds(spec: WorkerSpec) -> float:
-    """The held wait of a worker held for an LLM (`_llm_recheck_seconds`). It runs no pass
+def _hold_for_llm(spec: WorkerSpec) -> float:
+    """Export a zero failure streak for a worker held for an LLM and return its held wait
+    (`_llm_recheck_seconds`). It runs no pass
     that could end the failure streak its last passes left, so it exports none, as a
     process that lost the lease does (`stop_all`): `LoomWorkerFailing` would otherwise
     fire on it for as long as `none` holds."""
@@ -603,12 +599,12 @@ async def _begin_loop(spec: WorkerSpec) -> tuple[float, LoopState]:
     Stagger the first pass by a stable hash of the name so the
     workers do not all query ClickHouse in the boot tick. A worker whose
     output is missing runs now — the stagger spreads a boot burst, it must not
-    hold a table empty. A worker held for an LLM at boot (`_llm_held`) looks first
+    hold a table empty. A worker held for an LLM at boot (`held_for_llm`) looks first
     within one held wait instead. The resume cursor
     is read here, once, fail-quiet ('' = start from the beginning)."""
     stagger = first_pass_delay(spec)
     state = LoopState()
-    if _llm_held(spec):
+    if held_for_llm(spec.needs_llm):
         # It runs no pass at boot, so there is no burst to spread, and the interval's
         # stagger would hold off an LLM saved meanwhile (a week for code_summary). Its
         # first look is offset by its name: the held workers keep that phase between
