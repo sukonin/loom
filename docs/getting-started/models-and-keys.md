@@ -524,10 +524,12 @@ the `--local-llm ollama` option (`clickhouse-loom-lite --local-llm ollama`) writ
 over any LLM `loom.env` chooses; `--local-llm off` never offers it.
 `LOOM_LOCAL_MODELS=ollama` in Lite's environment, and `local_llm="ollama"` passed to
 `loom.lite.start()` in the Python SDK, write it only on the first start of a new data
-directory with no LLM chosen (no `LOOM_LLM_PROVIDER`, `LOOM_LLM_MODEL` or provider key
-in the environment or in the settings file Lite reads: `loom.env`, or the file
-`LOOM_ENV_FILE` names instead). Once written, the preset is the choice, so a start that
-passes them again keeps your edits to its lines and the model you pulled.
+directory with no LLM chosen: no `LOOM_LLM_PROVIDER`, non-empty `LOOM_LLM_MODEL`,
+`OPENAI_API_KEY` or `ANTHROPIC_API_KEY` in the environment or in the settings file Lite
+reads (`loom.env`, or the file `LOOM_ENV_FILE` names instead). A key alone chooses its
+provider, so with one in the environment they write nothing and extraction runs on that
+provider. Once written, the preset is the choice, so a start that passes them again
+keeps your edits to its lines and the model you pulled.
 
 Lite edits only the data directory's own `loom.env`: with `LOOM_ENV_FILE` naming another
 file or empty, the option, and the variable where it would write, print the preset's

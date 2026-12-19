@@ -127,12 +127,13 @@ can stop both when it receives Ctrl-C.
   - **The variable.** `LOOM_LOCAL_MODELS=ollama`, which
     `loom.lite.start(local_llm="ollama")` sets at each start it makes, writes it only on
     the first start of a new directory (no `metadata/`, which every start leaves) with
-    no LLM chosen: no LLM provider, model or provider key in the environment or in
-    `loom.env`. A directory Lite has served can hold an LLM saved in Models & keys,
-    which its store keeps and a start does not read. Once written, the preset chooses
-    one, so a repeated start keeps the file's edits and the model it names. When the
-    variable writes nothing and no local LLM is chosen, the start says so. It names the
-    option, or, with `LOOM_ENV_FILE` naming another file or empty, that setting.
+    no LLM chosen: no `LOOM_LLM_PROVIDER`, non-empty `LOOM_LLM_MODEL`, `OPENAI_API_KEY`
+    or `ANTHROPIC_API_KEY` in the environment or in `loom.env`, since a key alone
+    chooses its provider. A directory Lite has served can hold an LLM saved in Models &
+    keys, which its store keeps and a start does not read. Once written, the preset
+    chooses one, so a repeated start keeps the file's edits and the model it names. When
+    the variable writes nothing and no local LLM is chosen, the start says so. It names
+    the option, or, with `LOOM_ENV_FILE` naming another file or empty, that setting.
   - **The question.** With neither the option nor the variable, that first start asks,
     on a terminal, while Ollama answers `http://localhost:11434/api/version` and Lite
     reads the directory's own `loom.env` (`LOOM_ENV_FILE` unset or naming that file). A
@@ -140,11 +141,14 @@ can stop both when it receives Ctrl-C.
     `loom.lite.start` have no terminal and are never asked. On Unix neither is a start
     outside the terminal's foreground process group, which a read would stop.
   - **The environment's LLM.** A `LOOM_LLM_PROVIDER` or `LOOM_LLM_MODEL` the environment
-    sets to another LLM, in any letter case, wins over `loom.env`, since the server loads
-    its settings before it copies `loom.env` into its environment. With the variable, the
-    start names it to unset, then the option to start with. The option refuses (exit 2)
-    ahead of the `LOOM_ENV_FILE` refusal below, since the preset's lines in any file would
-    lose to it.
+    sets to another LLM, in any letter case, wins over `loom.env`. That is the server's
+    current load order, not a design: it loads its settings before it copies `loom.env`
+    into its environment, the reverse of the order `server/core/env_file.py` describes.
+    Were the copy first, a name spelled in another letter case would lose to the file's,
+    and Lite's lookup of these names would change with it. With the variable, the start
+    names the variable to unset, then the option to start with. The option refuses
+    (exit 2) ahead of the `LOOM_ENV_FILE` refusal below, since the preset's lines in any
+    file would lose to it.
   - **Another settings file.** Lite edits only the directory's own file. With
     `LOOM_ENV_FILE` naming another file, or empty, a write the option or the variable
     asks for refuses and prints the lines. The option refuses whatever that file or

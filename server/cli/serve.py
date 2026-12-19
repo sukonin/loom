@@ -230,8 +230,9 @@ def _add_serve_and_migrate_parsers(sub: Any) -> None:
         help="Run Loom's model jobs on the Ollama of this machine: ollama writes the "
         "preset into the data directory's loom.env, over any LLM chosen there; off never "
         "offers it (default: LOOM_LOCAL_MODELS, whose ollama writes it only on the first "
-        "start of a new data directory with no LLM chosen; unset, that start asks on a "
-        "terminal when Ollama answers)",
+        "start of a new data directory with no LLM chosen: no LOOM_LLM_PROVIDER, "
+        "LOOM_LLM_MODEL, OPENAI_API_KEY or ANTHROPIC_API_KEY set, since a key alone "
+        "chooses its provider; unset, that start asks on a terminal when Ollama answers)",
     )
     p_lite.set_defaults(func=_cmd_lite, port=7777)
     _add_lite_service(p_lite)

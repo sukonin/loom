@@ -1,7 +1,9 @@
 """The local-LLM preset: the settings lines that run Loom's model jobs on the Ollama of
 this machine, and the sentences said with them. `loom lite` writes them into its data
 directory's `loom.env` (`server.cli.lite`); install.sh keeps a POSIX copy of the same
-lines and sentences, which `tests/unit/test_install_script.py` holds to this one.
+lines and sentences, which `tests/unit/test_install_script.py` holds to this one. It
+also holds the model-server probes (`_get_json`, `ollama_answers`, `served_models`),
+which the banner's Ask AI line uses too, with no preset involved.
 """
 
 from __future__ import annotations
