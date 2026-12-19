@@ -340,7 +340,8 @@ class OpsIncidentsOutput(BaseModel):
     client polls it, through `loom_op` over MCP, to tell a Loom outage from an empty
     answer. Nothing here names another org."""
 
-    # `degraded` when an incident is listed, else `ok`; failing `sources` are no incident.
+    # `degraded` when an incident is listed, else `ok`; `sources`, failing or waiting for a
+    # notice, are no incident.
     status: Literal["ok", "degraded"]
     # Errors first, at most 20.
     incidents: list[OpsIncident] = Field(default_factory=list)
@@ -353,8 +354,10 @@ class OpsIncidentsOutput(BaseModel):
     # restricted namespace's grant or the repository registry could not be read, or a
     # platform admin's tenancy check refused.
     requests: OrgRead
-    # The org's document sources whose last sync failed, for its admin to fix; by
-    # default none, unread (`{failing: 0, sample: [], read: "unread"}`).
+    # The org's document sources whose last sync failed and its Slack sources with a
+    # channel waiting too long for its notice, for its admins to settle; by default none,
+    # unread (`{failing: 0, sample: [], notice_waiting: 0, notice_waiting_sample: [],
+    # read: "unread"}`).
     sources: OpsIncidentSources = Field(default_factory=OpsIncidentSources)
     # The org's request objectives when `requests` is `read` on a ClickHouse-only
     # deployment: `server_faults` once the org has calls in the last 6 hours, then `latency`

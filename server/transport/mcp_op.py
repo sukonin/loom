@@ -540,8 +540,8 @@ _PERSON_FIELD_INSTEAD = {
     "confirm_channels": (
         "A person confirms a channel's notice: in the dashboard (Document sources → the "
         "source → Channels waiting for their notice) or with `loom knowledge source update "
-        "--namespace <ns> --name <source> --confirm-channel <id> --members-notified`. Show "
-        f"the person the notice from knowledge.source.list and ask them. {_NO_WORKAROUND}"
+        "--namespace <ns> --name <source> --confirm-channel <id>`, which prints the notice to "
+        f"post and the command that confirms it, pinned to that notice. {_NO_WORKAROUND}"
     ),
     "members_notified": (
         "A person confirms that channel members were told, in the dashboard or by running "

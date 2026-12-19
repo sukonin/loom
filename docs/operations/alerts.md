@@ -302,12 +302,13 @@ Causes and remedies:
   channel was added, so an old, busy source's walk needs more turns each month
   ([sizing](../guides/slack-channels.md#sizing)).
 - **Channels waiting for their notice** (`notice_overdue`). `ops.incidents` names the
-  sources in `notice_waiting_sample`, and `loom worklist --namespace <ns> --kind
-channel_pending_notice` lists the channels to a namespace admin, who posts the notice
-  in each and confirms it from the source's details on the dashboard or with
-  `loom knowledge source update --confirm-channel`. A channel not to be read is settled
-  by removing the app from it (it leaves the list after two syncs, nothing read) or by
-  an `exclude` pattern ([follow channels by name](../guides/slack-channels.md#follow-channels-by-name)).
+  sources in `notice_waiting_sample`, and
+  `loom worklist --namespace <ns> --kind channel_pending_notice` lists the channels to a
+  namespace admin, who posts the notice in each and confirms it from the source's
+  details on the dashboard or with `loom knowledge source update --confirm-channel`. A
+  channel not to be read is settled by removing the app from it (it leaves the list
+  after two syncs, nothing read) or by an `exclude` pattern
+  ([follow channels by name](../guides/slack-channels.md#follow-channels-by-name)).
 
 ## LoomCodeTiersFailing
 

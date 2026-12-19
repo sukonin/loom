@@ -1283,6 +1283,45 @@ async def read_states(
     }
 
 
+# The two members of a Slack source's sync state that the waiting-channel read takes: its
+# channel entries and the confirmations given for them.
+_FOLLOW_MEMBERS = ("slack_channels", "follow_confirmed")
+_FOLLOW_STATES = (
+    "SELECT state_key, JSONExtractRaw(detail, 'slack_channels') AS slack_channels, "
+    "JSONExtractRaw(detail, 'follow_confirmed') AS follow_confirmed "
+    f"FROM {STATE_TABLE} FINAL "
+    "WHERE org = {org:String} AND namespace = {ns:String} "
+    "AND state_key IN {keys:Array(String)}"
+)
+
+
+async def read_follow_states(
+    org: str, namespace: str, sources: Mapping[str, str], *, ch: _CHClient | None = None
+) -> dict[str, dict[str, Any]]:
+    """{name: {slack_channels, follow_confirmed}} of the sources that have a sync state,
+    `sources` being {name: source id}, a member {} when absent: what the count of the
+    channels waiting for their notice reads on every badge poll. ClickHouse answers these
+    two members alone, not the rest of `detail` (its maps by document among it); a
+    Postgres head's `detail` holds no map by document, so `read_states` serves it."""
+    if not sources:
+        return {}
+    if pg.enabled():
+        states = await read_states(org, namespace, sources)
+        details = {name: json_object(state["detail"]) for name, state in states.items()}
+        return {
+            name: {m: detail.get(m) or {} for m in _FOLLOW_MEMBERS}
+            for name, detail in details.items()
+        }
+    keys = {state_key(n): n for n in sources}
+    rows = await (ch or _default_client()).query_all(
+        _FOLLOW_STATES, params={"org": org, "ns": namespace, "keys": list(keys)}
+    )
+    return {
+        keys[str(r["state_key"])]: {m: json_object(str(r.get(m) or "")) for m in _FOLLOW_MEMBERS}
+        for r in rows
+    }
+
+
 async def read_states_by_id(
     org: str,
     namespace: str,

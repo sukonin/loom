@@ -489,6 +489,20 @@
    }
   ]
  ],
+ "read_follow_states": [
+  [
+   "query_all",
+   "SELECT state_key, JSONExtractRaw(detail, 'slack_channels') AS slack_channels, JSONExtractRaw(detail, 'follow_confirmed') AS follow_confirmed FROM loom.code_index_state FINAL WHERE org = {org:String} AND namespace = {ns:String} AND state_key IN {keys:Array(String)}",
+   "",
+   {
+    "keys": [
+     "knowledge_source:chat"
+    ],
+    "ns": "team",
+    "org": "acme"
+   }
+  ]
+ ],
  "sources_changed_since": [
   [
    "query_all",

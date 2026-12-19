@@ -4,7 +4,6 @@ import {
   followItem,
   followPatternProblems,
   followPatterns,
-  noticeSha256,
   slackFollowOnly,
   sourceAddBody,
   sourceFormProblems,
@@ -110,10 +109,5 @@ describe("channels waiting for their notice", () => {
     expect(waitingNote({ kind: "slack", follow: null })).toBe("");
     expect(waitingCountLine(1)).toBe("1 channel waits for an admin to confirm its notice.");
     expect(waitingCountLine(2)).toBe("2 channels wait for an admin to confirm their notice.");
-  });
-
-  it("hashes the notice as the server does: the hex SHA-256 of its UTF-8 text", async () => {
-    expect(await noticeSha256("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-    expect(await noticeSha256("Loom reads this channel — café")).toMatch(/^[0-9a-f]{64}$/);
   });
 });

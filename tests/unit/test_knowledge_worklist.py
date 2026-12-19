@@ -13,7 +13,6 @@ ClickHouse in tests/integration/test_namespace_worklist.py."""
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -720,13 +719,14 @@ class _Channels:
         self.asked.append(("list", sequential_reads_var.get()))
         return self.sources
 
-    async def read_states(
+    async def read_follow_states(
         self, org: str, namespace: str, names: dict[str, str]
-    ) -> dict[str, dict[str, str]]:
+    ) -> dict[str, dict[str, Any]]:
         self.asked.append(("states", sequential_reads_var.get()))
         assert names == {s.name: s.source_id for s in self.sources if s.name in names}
+        members = ("slack_channels", "follow_confirmed")
         return {
-            n: {"state_value": "", "detail": json.dumps(self.details[n])}
+            n: {m: self.details[n].get(m) or {} for m in members}
             for n in names
             if n in self.details
         }

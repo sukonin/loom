@@ -1631,8 +1631,10 @@ kind in `not_listed` with `cause: role`, and learns neither a channel's name nor
 Each channel is one entry: `target_kind` is `channel`, `target_key` the Slack source's
 name, `ref` the channel's id, `agent` `-`, `revision` null and `state` `pending_notice`.
 `label` is the channel's name after `#` (its id when the name is not known), and
-`waiting_since` is when the source's follow item found the channel. An entry carries no
-message and no member. The entries are ordered by `waiting_since`, oldest first, then by
+`waiting_since` is when the channel began to wait for its notice. That time starts again
+when the channel waits again: after a confirmation given for a notice that has since
+changed, or on its return from private or shared. An entry carries no message and no
+member. The entries are ordered by `waiting_since`, oldest first, then by
 source and channel id. `total` counts the channels, not their sources, and is exact: the
 read has no scan cap, so `capped` is never set. The count the curator's scheduled pass
 [stores each day](#stored-findings) is that number of channels, and
@@ -1642,8 +1644,9 @@ A channel leaves the kind when an admin confirms it: `knowledge.source.update` w
 id in `confirm_channels` and `members_notified: true` (`settle_op:
 knowledge.source.update`, `settle_role: admin`), from the source's details on the
 dashboard or with `loom knowledge source update --namespace <ns> --name <source>
---confirm-channel <id> --members-notified`. A confirmation leaves the list at once,
-before the next sync reads the channel. A channel not to be read leaves it with nothing
+--confirm-channel <id>`, which prints the notice to post and the command that confirms
+it, pinned to that notice. A confirmation leaves the list at once, before the next sync
+reads the channel. A channel not to be read leaves it with nothing
 read: after two syncs once the app is removed from the channel, or at once when an
 exclude pattern of the follow item matches its name.
 

@@ -2,18 +2,24 @@
  * Confirming the notice of a Slack source's waiting channels: the notice with Copy notice
  * and the statement, the chosen channels with how to settle one without reading it, and
  * Confirm, which sends the chosen ids in batches of at most 100, one after another, each
- * with the notice's SHA-256. A changed notice stops before the next batch; a channel no
- * longer waiting leaves the selection and the rest stay chosen; Escape waits for a batch
- * in flight.
+ * with the notice's SHA-256, also on a page without Web Crypto. A changed notice stops
+ * before the next batch; a channel no longer waiting leaves the selection and the rest
+ * stay chosen; Escape waits for a batch in flight. The dialog opens on Copy notice and
+ * gives the focus back to Confirm… when it closes.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from "../test/rtl";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "../test/rtl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { updateKnowledgeSource, type KnowledgeSourceUpdateResult } from "../api/knowledgeSources";
 import { ApiError } from "../lib/errors";
-import { noticeSha256, SETTLE_WITHOUT_READING, type KnowledgeSourceChannel } from "../lib/knowledgeSources";
+import {
+  SETTLE_WITHOUT_READING,
+  type KnowledgeSourceChannel,
+  type KnowledgeSourceDetail,
+} from "../lib/knowledgeSources";
 import { useStore } from "../lib/state";
 import { axeViolations } from "../test/axe";
 import { ConfirmChannelsDialog } from "./ConfirmChannelsDialog";
+import { WaitingChannels } from "./sourceDetail/WaitingChannels";
 
 vi.mock("../api/knowledgeSources", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/knowledgeSources")>()),
@@ -22,6 +28,9 @@ vi.mock("../api/knowledgeSources", async (importOriginal) => ({
 
 const NOTICE = "Loom now reads the public messages of this channel posted from now on.";
 const NEW_NOTICE = "Loom now reads the public messages of this channel posted from now on, and keeps them 30 days.";
+// The SHA-256 of each notice's UTF-8 text, as the server hashes it.
+const NOTICE_SHA256 = "6927735dc618c7fbe0600b7a9901653abe425b730928996b74794cbcde010c0b";
+const NEW_NOTICE_SHA256 = "3e70d7589406b4cbbfd319944b9b7b3e3065600456788f2942e255111b68b1ac";
 
 const waiting = (n: number): KnowledgeSourceChannel => ({
   id: `C${String(n).padStart(8, "0")}`,
@@ -93,7 +102,7 @@ describe("confirming waiting channels", () => {
       {
         confirm_channels: ["C00000001", "C00000002"],
         members_notified: true,
-        expected_notice_sha256: await noticeSha256(NOTICE),
+        expected_notice_sha256: NOTICE_SHA256,
       },
     ]);
     expect(onChanged).toHaveBeenCalledTimes(1);
@@ -158,7 +167,7 @@ describe("confirming waiting channels", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Confirm 50 channels" }));
     await waitFor(() => expect(sent()).toHaveLength(3));
-    expect(sent()[2]?.expected_notice_sha256).toBe(await noticeSha256(NEW_NOTICE));
+    expect(sent()[2]?.expected_notice_sha256).toBe(NEW_NOTICE_SHA256);
   });
 
   it("drops the channels another admin confirmed meanwhile and keeps the rest chosen", async () => {
@@ -187,7 +196,55 @@ describe("confirming waiting channels", () => {
     expect(sent()[1]?.confirm_channels).toEqual(["C00000001", "C00000003"]);
   });
 
-  it("moves through Copy notice, the tick and Confirm in order, and closes on Escape when idle", async () => {
+  it("hashes the notice on a page without Web Crypto, as one served over plain HTTP", async () => {
+    const subtle = Object.getOwnPropertyDescriptor(globalThis.crypto, "subtle");
+    Object.defineProperty(globalThis.crypto, "subtle", { value: undefined, configurable: true });
+    try {
+      vi.mocked(updateKnowledgeSource).mockImplementation(async (_id, _name, body) =>
+        answer(body.confirm_channels ?? []),
+      );
+      confirmDialog([waiting(1)]);
+      tick();
+      fireEvent.click(screen.getByRole("button", { name: "Confirm 1 channel" }));
+      expect(await screen.findByText("Batch 1 of 1: 1 confirmed.")).toBeInTheDocument();
+      expect(sent()).toEqual([
+        { confirm_channels: ["C00000001"], members_notified: true, expected_notice_sha256: NOTICE_SHA256 },
+      ]);
+    } finally {
+      if (subtle) Object.defineProperty(globalThis.crypto, "subtle", subtle);
+    }
+  });
+
+  it("opens on Copy notice and gives the focus back to Confirm… on close", async () => {
+    // jsdom lays nothing out: every control counts as shown, as in a browser.
+    const shown = vi
+      .spyOn(Element.prototype, "getClientRects")
+      .mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    try {
+      const detail = {
+        name: "eng-slack",
+        kind: "slack",
+        notice: NOTICE,
+        backfill_days: 0,
+        channels: [waiting(1)],
+      } as KnowledgeSourceDetail;
+      render(<WaitingChannels org="acme" namespace="eng" detail={detail} expired={false} onChanged={vi.fn()} />);
+      fireEvent.click(screen.getByRole("checkbox", { name: "#eng-1 (C00000001)" }));
+      const opener = screen.getByRole("button", { name: "Confirm…" });
+      opener.focus();
+      fireEvent.click(opener);
+      const dialog = await screen.findByRole("dialog", { name: "Confirm channels" });
+      await waitFor(() => expect(within(dialog).getByRole("button", { name: "Copy notice" })).toHaveFocus());
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await waitFor(() => expect(opener).toHaveFocus());
+    } finally {
+      shown.mockRestore();
+    }
+  });
+
+  // The footer puts Cancel before the primary action, as every dialog of the dashboard does.
+  it("moves through Copy notice, the tick, Cancel and Confirm in order, and closes on Escape when idle", async () => {
     const { onClose } = confirmDialog([waiting(1)]);
     const order = [
       screen.getByRole("button", { name: "Copy notice" }),

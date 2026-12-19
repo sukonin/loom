@@ -2373,13 +2373,6 @@ export function waitingNote(source: Pick<KnowledgeSource, "kind" | "follow">): s
   return n > 0 ? `${fmtInt(n)} waiting` : "";
 }
 
-/** The hex SHA-256 of a notice's UTF-8 text, as a confirmation names the notice it was
- *  given for (`expected_notice_sha256`). */
-export async function noticeSha256(notice: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(notice));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 /** The count a reader below the place's administrator is shown of the waiting channels. */
 export function waitingCountLine(n: number): string {
   return n === 1

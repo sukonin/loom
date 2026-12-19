@@ -19,13 +19,13 @@ role and the operation that settle it; why its rows wait; and the command to run
 That is the command that reads one row of the kind (for `duplicate`, the listing that
 holds the ids its settling operation takes; for `link_suggestion`, the listing that holds
 the hash an accept takes), or the command that settles one: for `channel_pending_notice`
-the server CLI's `loom knowledge source update` that confirms a channel's notice, with the
-dashboard place to use without it and how to settle a channel without reading it, and for
-any other kind `loom call <operation>` on its settling operation, to which `--help` adds
-the operation's fields. When no new suggestions
-are being made, a fourth line under `link_suggestion` says why: they are off, or their
-cost limit is reached. Nothing is listed. One line counts the kinds with
-nothing waiting, `nothing waiting in the other N kinds`, or, when nothing waits at all,
+the server CLI's `loom knowledge source update`, which prints the channel's notice and the
+command that confirms it, with the dashboard place to use without it and how to settle a
+channel without reading it, and for any other kind `loom call <operation>` on its settling
+operation, to which `--help` adds the operation's fields. When no new suggestions are
+being made, a fourth line under `link_suggestion` says why: they are off, or their cost
+limit is reached. Nothing is listed. One line counts the kinds with nothing waiting,
+`nothing waiting in the other N kinds`, or, when nothing waits at all,
 `nothing waiting in the N kinds read in <namespace>`; `-v` prints them as the others,
 each with its reason, and `--kind` prints the kind it names either way.
 
@@ -157,15 +157,18 @@ READ_COMMANDS: Mapping[str, tuple[str, str]] = {
 # what a person runs: its words after the program, with `{ns}` for the namespace, and what
 # its header says about the placeholders besides REF. It is the server CLI's `loom` (the
 # server package or image), whatever program this command was run as (`_server_command`).
+# A confirmation leaves out `--members-notified`: the server CLI then prints the notice and
+# the command that confirms it, pinned to that notice, so a notice changed before the rerun
+# is refused.
 SETTLE_COMMANDS: Mapping[str, tuple[str, str]] = {
     "channel_pending_notice": (
-        "knowledge source update --namespace {ns} --name SOURCE --confirm-channel REF"
-        " --members-notified",
-        "; SOURCE: its target key, the Slack source. Post the source's notice in the channel"
-        " first. It is the server CLI's command (the server package or image); without it,"
-        " confirm in the dashboard: Document sources → the source → Channels waiting for"
-        " their notice. Not to be read? Remove the app from the channel (it leaves this list"
-        " after two syncs, nothing read), or add an exclude pattern",
+        "knowledge source update --namespace {ns} --name SOURCE --confirm-channel REF",
+        "; SOURCE: its target key, the Slack source. It prints the notice to post in the"
+        " channel and the command that confirms it. It is the server CLI's command (the"
+        " server package or image); without it, confirm in the dashboard: Document sources"
+        " → the source → Channels waiting for their notice. Not to be read? Remove the app"
+        " from the channel (it leaves this list after two syncs, nothing read), or add an"
+        " exclude pattern",
     ),
 }
 
@@ -259,7 +262,9 @@ def _command_line(
 def _server_command(namespace: str, session: Sequence[str], words: Sequence[str]) -> str:
     """A command of the server CLI as a shell takes it: `loom`, whatever program this
     command was run as, then `words` with the namespace in place of `{ns}` and the session
-    flags this run was given."""
+    flags this run was given. Apart from `_command_line`: a function that names the
+    program `loom` prints the command through `cli_output` itself, so no printed command
+    loses the session flags."""
     placed = [word.replace("{ns}", namespace) for word in words]
     return cli_output.printed_command(["loom", *placed], session)
 

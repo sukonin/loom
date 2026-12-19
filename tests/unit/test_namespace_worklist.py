@@ -14,7 +14,6 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import inspect
-import json
 import logging
 import re
 import uuid
@@ -839,11 +838,11 @@ class _SlackSources:
         assert (org, namespace) == ("o", "n")
         return self.rows
 
-    async def read_states(
+    async def read_follow_states(
         self, org: str, namespace: str, names: dict[str, str]
-    ) -> dict[str, dict[str, str]]:
+    ) -> dict[str, dict[str, Any]]:
         assert (org, namespace) == ("o", "n")
-        return {n: {"state_value": "", "detail": json.dumps(self.details[n])} for n in names}
+        return {n: self.details[n] for n in names}
 
 
 @pytest.fixture(autouse=True)

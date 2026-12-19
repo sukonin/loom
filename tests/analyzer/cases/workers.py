@@ -175,6 +175,9 @@ async def _worker_passes(ch: RecordingCH, c: dict[str, Any]) -> None:
         scope_params=SOURCES_SCOPE_PARAMS,
         ch=ch,
     )
+    # namespace.worklist: the two members of each Slack source's state its count of the
+    # channels waiting for their notice reads.
+    await source_store.read_follow_states(ORG, NS, {"chat": "s1", "eng": "s2"}, ch=ch)
     # The cost-cap verdict for a pass's namespaces in one statement.
     from server.observability import budget
 

@@ -451,3 +451,63 @@ def test_the_waiting_and_failing_reads_share_one_served_source_filter() -> None:
         assert f"{scope}{sources._SERVED_STATES}" in build(scope)
     served = pg_sources._served(scope)
     assert served in pg_sources._failing(scope) and served in pg_sources._notice_waiting(scope)
+
+
+async def test_a_source_whose_only_waiting_channel_the_app_left_is_no_longer_named() -> None:
+    """Removing the app from a channel settles its wait with nothing read: fails when the
+    resolutions that drop the source's only waiting channel leave a `follow_pending_oldest`
+    the waiting read still names. The states are the follow item's own resolutions: the
+    channel found, then missing from two complete listings."""
+    from server.knowledge.domain import slack_follow
+    from server.knowledge.store import sources
+
+    notice = "a" * 64
+    found = [
+        slack_follow.Candidate("C0API", "eng-api", private=False, shared=False, archived=False)
+    ]
+
+    def resolved(
+        listings: list[list[slack_follow.Candidate]], at: str = "2026-02-27T00:00:00+00:00"
+    ) -> str:
+        entries: dict[str, Any] = {}
+        for listed in listings:
+            entries = dict(
+                slack_follow.resolve(
+                    listed,
+                    entries,
+                    follow=slack_follow.FollowItem(("eng-*",)),
+                    explicit=frozenset(),
+                    claimed=frozenset(),
+                    cap=500,
+                    notice_sha256=notice,
+                    private_allowed=False,
+                    looked_up={},
+                    confirmed={},
+                    now=at,
+                ).entries
+            )
+        count, oldest = slack_follow.pending_summary(entries, {}, notice)
+        detail = {"slack_channels": entries, "follow_pending_count": count}
+        return json.dumps(detail | {"follow_pending_oldest": oldest})
+
+    states = {"waits": resolved([found]), "left": resolved([found, [], []])}
+    ch: Any = LocalCH(
+        ddl("knowledge_sources"),
+        ddl("code_index_state"),
+        ddl("namespaces"),
+        "INSERT INTO loom.knowledge_sources (org, namespace, name, source_id, access, "
+        "credential_mode, source_kind, active, version) VALUES "
+        + ", ".join(
+            f"('o1', 'team', '{n}', generateUUIDv4(), 'namespace', 'shared', 'slack', true, 1)"
+            for n in states
+        ),
+        "INSERT INTO loom.code_index_state (org, namespace, state_key, detail, version) VALUES "
+        + ", ".join(f"('o1', 'team', 'knowledge_source:{n}', '{d}', 1)" for n, d in states.items()),
+    )
+
+    waiting, sample = await sources.notice_waiting_sources(
+        "o1", sample=5, cutoff=_CUTOFF, scope="", scope_params={}, ch=ch
+    )
+
+    assert json.loads(states["left"])["slack_channels"] == {}
+    assert (waiting, [(s["name"], s["channel_id"]) for s in sample]) == (1, [("waits", "C0API")])

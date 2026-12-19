@@ -386,12 +386,13 @@ def _sources_unread(kind: str) -> OpsIncidentSources:
 
 
 async def _sources_read(org: str) -> OpsIncidentSources:
-    """The org's failing sources the caller may read. A collection shows only to whom its
-    grants reach, org admins included; a platform admin reads every one. The reach is
-    resolved first and keys the cache, so callers that read the same collections share
-    a read and none is served a wider one. A reach that could not be read is `unread`:
-    `sharing.readable` answers an unread tree or grant as no shared collection, which
-    would be a narrower count passed off as the whole."""
+    """The org's failing sources and its sources with a channel waiting too long for its
+    notice, those the caller may read. A collection shows only to whom its grants reach,
+    org admins included; a platform admin reads every one. The reach is resolved first and
+    keys the cache, so callers that read the same collections share a read and none is
+    served a wider one. A reach that could not be read is `unread`: `sharing.readable`
+    answers an unread tree or grant as no shared collection, which would be a narrower
+    count passed off as the whole."""
     from server.auth import fail_closed, sharing
     from server.auth.context import collection_clause
 
@@ -422,8 +423,9 @@ async def _sources_read(org: str) -> OpsIncidentSources:
 
 async def _org_reads(org: str, minutes: int) -> tuple[_OrgCalls, OrgRead, OpsIncidentSources]:
     """The org's request incidents and objectives, whether its counts were read, and its
-    failing sources. No single org to read (an org-wide token that named none) is
-    `not_permitted`, as is a token that may not read the whole org."""
+    failing sources and sources with a channel waiting too long for its notice. No single
+    org to read (an org-wide token that named none) is `not_permitted`, as is a token that
+    may not read the whole org."""
     whole: OrgRead = await _reads_org_whole(org) if org and org != "*" else "not_permitted"
     if whole != "read":
         return _OrgCalls([], None), whole, OpsIncidentSources(read=whole)
@@ -435,9 +437,10 @@ async def _org_reads(org: str, minutes: int) -> tuple[_OrgCalls, OrgRead, OpsInc
 
 
 async def handle_ops_incidents(input: OpsIncidentsInput) -> OpsIncidentsOutput:
-    """The current incidents, errors first, the org's failing sources and, in the
-    ClickHouse-only mode, its objectives; neither of the last two is an incident: a
-    source's refused credential is its org's to fix, and a burn is the chart's alert."""
+    """The current incidents, errors first, the org's failing sources and sources with a
+    channel waiting too long for its notice and, in the ClickHouse-only mode, its
+    objectives; none of the last three is an incident: a source's refused credential and
+    a channel's notice are its org's to settle, and a burn is the chart's alert."""
     minutes = settings.ops_incidents_window_minutes
     ready, (workers, _), (calls, requests, sources), quota, (pinged, _) = await asyncio.gather(
         _readiness(),

@@ -109,13 +109,13 @@ READS = {
 # placeholders besides REF.
 SETTLES = {
     "channel_pending_notice": (
-        "knowledge source update --namespace team --name SOURCE --confirm-channel REF"
-        " --members-notified",
-        "; SOURCE: its target key, the Slack source. Post the source's notice in the channel"
-        " first. It is the server CLI's command (the server package or image); without it,"
-        " confirm in the dashboard: Document sources → the source → Channels waiting for"
-        " their notice. Not to be read? Remove the app from the channel (it leaves this list"
-        " after two syncs, nothing read), or add an exclude pattern",
+        "knowledge source update --namespace team --name SOURCE --confirm-channel REF",
+        "; SOURCE: its target key, the Slack source. It prints the notice to post in the"
+        " channel and the command that confirms it. It is the server CLI's command (the"
+        " server package or image); without it, confirm in the dashboard: Document sources"
+        " → the source → Channels waiting for their notice. Not to be read? Remove the app"
+        " from the channel (it leaves this list after two syncs, nothing read), or add an"
+        " exclude pattern",
     ),
 }
 # Two kinds `KINDS` lacks, as a later server could list them.
@@ -812,7 +812,9 @@ def test_the_commands_it_prints_parse(
             assert words[0] == "loom"
             args = _server_parser().parse_args(given[1:])
             assert (args.org, args.namespace, args.name) == ("acme", "team", "chat")
-            assert args.members_notified and args.confirm_channel == ["x"]
+            # No attestation: the server CLI answers with the notice and the command that
+            # confirms it, pinned to that notice's SHA-256.
+            assert not args.members_notified and args.confirm_channel == ["x"]
             parsed[kind] = (args.cmd, args.subcommand, args.source_command)
             continue
         assert words[:3] == ["python", "-m", "loom"]

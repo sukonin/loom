@@ -17,12 +17,12 @@ import {
   channelLabel,
   channelName,
   MAX_CONFIRM_CHANNELS,
-  noticeSha256,
   SETTLE_WITHOUT_READING,
   SOURCE_FIELD_LABELS,
   type KnowledgeSourceChannel,
 } from "../lib/knowledgeSources";
 import { requireApplied } from "../lib/notApplied";
+import { sha256Hex } from "../lib/sha256";
 import { useStore } from "../lib/state";
 import { SlackAttestation } from "./SlackNotice";
 import { CancelButton, DialogFrame, ErrorNote } from "./TaskDialogFrame";
@@ -81,7 +81,6 @@ export function ConfirmChannelsDialog({
   const [progress, setProgress] = useState<{ batch: number; of: number } | null>(null);
   const [outcomes, setOutcomes] = useState<string[]>([]);
   const [changedNotice, setChangedNotice] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
   const pages = Math.max(1, Math.ceil(remaining.length / CHANNEL_PAGE));
   useEffect(() => {
@@ -93,15 +92,16 @@ export function ConfirmChannelsDialog({
   const confirm = async () => {
     if (running.current || expired || !ticked || !shown || done) return;
     running.current = true;
-    setError(null);
     setOutcomes([]);
     setChangedNotice(false);
     const ids = remaining.map((c) => c.id);
     const batches: string[][] = [];
     for (let i = 0; i < ids.length; i += MAX_CONFIRM_CHANNELS) batches.push(ids.slice(i, i + MAX_CONFIRM_CHANNELS));
     let changed = false;
+    // The notice the person posted, as a confirmation names it: a notice changed since is
+    // refused rather than confirmed unseen.
+    const digest = sha256Hex(shown);
     try {
-      const digest = await noticeSha256(shown);
       for (const [index, batch] of batches.entries()) {
         const at = `Batch ${index + 1} of ${batches.length}`;
         setProgress({ batch: index + 1, of: batches.length });
@@ -139,8 +139,6 @@ export function ConfirmChannelsDialog({
           return;
         }
       }
-    } catch (e) {
-      if (mounted.current) setError(humanizeError(e));
     } finally {
       running.current = false;
       if (mounted.current) setProgress(null);
@@ -244,7 +242,6 @@ export function ConfirmChannelsDialog({
           {done && <p>Every chosen channel is confirmed.</p>}
         </div>
       )}
-      {error && <ErrorNote>{error}</ErrorNote>}
     </DialogFrame>
   );
 }
