@@ -928,7 +928,10 @@ a definition draft keeps no claim. A code-index purge does not wait on `code_sum
 while it is held: a card or tombstone that a pass begun before `none` took effect still
 writes to the namespace being erased fails `verify.residue`, and the saga is repeated
 ([code-index operations](../operations/code-index-operations.md)). `workers.status` reads a
-switched-on one as `effective: false` with `disabled_reason: "llm_disabled"`.
+switched-on one as `effective: false` with `disabled_reason: "llm_disabled"`. A held
+worker runs no pass that could end the failure streak its last passes left, so
+`ops.incidents` and `ops.health`'s `workers` check leave it out, and its
+`loom.worker.consecutive_failures` reads 0.
 `entity_extractor` has no `needs_llm`, since its mirror heal calls no model: under `none`
 its pass reads no candidate and calls no model, so it stamps no sentinel on a row whose
 value reads as high, and it still copies the entities onto a search row that missed them,

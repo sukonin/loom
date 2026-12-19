@@ -1187,6 +1187,19 @@ def enabled_worker_names() -> list[str]:
     return [row.name for row in _WORKERS if _is_enabled(row)]
 
 
+def _llm_held(row: _Worker) -> bool:
+    """The row's purpose needs an LLM and LOOM_LLM_PROVIDER=none runs no server-side LLM
+    job: the supervisor runs no pass of it."""
+    return row.needs_llm and settings.llm_disabled()
+
+
+def llm_held_worker_names() -> set[str]:
+    """The names of the rows held for an LLM (`_llm_held`), switched on or not. Such a
+    worker runs no pass that could end the failure streak its last passes left, so that
+    streak is no current failure."""
+    return {row.name for row in _WORKERS if _llm_held(row)}
+
+
 def runs_nowhere_else() -> bool:
     """Whether a worker this process does not run runs nowhere. True under chDB, whose data
     directory one process opens (Settings._check_chdb); false on a server, where a workers
@@ -1222,7 +1235,7 @@ def worker_meta() -> dict[str, WorkerMeta]:
     return {
         row.name: {
             "enabled": _is_enabled(row),
-            "llm_off": row.needs_llm and settings.llm_disabled(),
+            "llm_off": _llm_held(row),
             "outside_mode": _outside_mode(row),
             "interval_seconds": row.cadence_seconds(),
             "idle_interval_seconds": getattr(settings, row.idle_interval)

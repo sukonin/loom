@@ -112,8 +112,7 @@ async def _pass_begun_before(recorded: datetime) -> str:
         running = set(registry.enabled_worker_names())
         newest = {name: row for name, row in newest.items() if name in running}
     now, by = _now(), recorded + timedelta(seconds=1)  # recorded before `by`
-    held = {name for name, meta in registry.worker_meta().items() if meta["llm_off"]}
-    skipped = _ENTRY_LOCKED | held
+    skipped = _ENTRY_LOCKED | registry.llm_held_worker_names()
     stale: set[str] = set()
     for name, row in sorted(newest.items()):
         if not name.startswith("code_") or name in skipped or not row["pass_finished"]:

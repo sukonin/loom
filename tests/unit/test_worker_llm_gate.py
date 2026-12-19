@@ -7,7 +7,8 @@
   also when it takes effect while the worker waits at the model-work gate, and reads it
   again at least once a minute, so an LLM configured at runtime starts them
   within a minute, and at most once a second. One held at boot skips its boot stagger:
-  its first look comes within that wait, offset by its name.
+  its first look comes within that wait, offset by its name. A held worker exports no
+  failure streak, since it runs no pass that could end one.
 - `workers.status` reads such a switched-on worker as not effective, with
   `disabled_reason` `llm_disabled`.
 """
@@ -201,6 +202,38 @@ async def test_none_applied_while_a_worker_waits_at_the_model_gate_runs_no_pass(
     assert store.queued() == 0
     await store.flush()
     assert ch.inserts == []
+
+
+async def test_a_worker_held_for_an_llm_exports_no_failure_streak(
+    ch: _FakeCH, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A worker whose passes failed until `none` took effect runs no pass that could end
+    its streak. It exports 0 while held, as a process that lost the lease does, so
+    `LoomWorkerFailing` does not fire on it for as long as `none` holds."""
+    from server.observability import metrics_gauges
+
+    monkeypatch.setattr(metrics_gauges, "_worker_failure_streaks", {})
+    monkeypatch.setattr(settings, "llm_provider", "openai")
+    monkeypatch.setattr(settings, "llm_model", "gpt-6-luna")
+    passes: list[str] = []
+    exported: list[int | None] = []
+
+    async def body() -> None:
+        passes.append(settings.llm_provider)
+        raise RuntimeError("rate limited")
+
+    def on_sleep(n: int) -> bool:
+        exported.append(metrics_gauges.worker_consecutive_failures().get("w"))
+        if settings.llm_provider == "none":
+            return True  # the held wait
+        if exported[-1] == 2:
+            monkeypatch.setattr(settings, "llm_provider", "none")
+            monkeypatch.setattr(settings, "llm_model", "")
+        return False
+
+    await _supervise(WorkerSpec("w", 1.0, body, needs_llm=True), [], on_sleep)
+    assert passes == ["openai", "openai"]
+    assert exported[-2:] == [2, 0]
 
 
 @pytest.mark.parametrize(("needs_llm", "provider"), [(True, "openai"), (False, "none")])

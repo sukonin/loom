@@ -368,7 +368,7 @@ class WorkerSupervisor:
                 if llm_held:
                     # Nothing ran, so nothing is recorded; the wait starts once both
                     # gates are left, so it holds no admission.
-                    await self._sleep_or_drain(_llm_recheck_seconds(spec))
+                    await self._sleep_or_drain(_llm_hold_seconds(spec))
                     continue
                 in_pass = False
                 failures.ordinary = _after_pass(
@@ -467,13 +467,13 @@ def _held_back_seconds(spec: WorkerSpec) -> float | None:
     holder that missed its renewals (a pause, a stalled network) starts nothing until it
     renews: another process may hold the lease by now, and its lease loop stops or resumes
     the worker. A worker whose purpose needs an LLM (`needs_llm`) starts no pass while
-    LOOM_LLM_PROVIDER=none: it claims nothing, records no pass and looks again an idle
-    interval on, a second at least and a minute at most, from boot on (`_begin_loop`), so
-    an LLM configured at runtime starts it within a minute."""
+    LOOM_LLM_PROVIDER=none: it claims nothing, records no pass, exports no failure streak
+    and looks again an idle interval on, a second at least and a minute at most, from boot
+    on (`_begin_loop`), so an LLM configured at runtime starts it within a minute."""
     if not _lease_fresh(spec):
         return _STALE_LEASE_RECHECK_SECONDS
     if _llm_held(spec):
-        return _llm_recheck_seconds(spec)
+        return _llm_hold_seconds(spec)
     return None
 
 
@@ -481,6 +481,15 @@ def _llm_held(spec: WorkerSpec) -> bool:
     """The worker's purpose needs an LLM and LOOM_LLM_PROVIDER=none runs no server-side
     LLM job."""
     return spec.needs_llm and settings.llm_disabled()
+
+
+def _llm_hold_seconds(spec: WorkerSpec) -> float:
+    """The held wait of a worker held for an LLM (`_llm_recheck_seconds`). It runs no pass
+    that could end the failure streak its last passes left, so it exports none, as a
+    process that lost the lease does (`stop_all`): `LoomWorkerFailing` would otherwise
+    fire on it for as long as `none` holds."""
+    _publish_streak(spec.name, 0)
+    return _llm_recheck_seconds(spec)
 
 
 def _llm_recheck_seconds(spec: WorkerSpec) -> float:
