@@ -2888,6 +2888,7 @@ pub(crate) const APPLIED_FIELDS: &[(&str, &[(&str, &str)])] = &[
             ("optout_reaction", ""),
             ("authority", "card"),
             ("description", "card"),
+            ("examples", ""),
             ("item_descriptions", "card"),
             ("item_tags", "card"),
             ("kind_options", ""),
@@ -21700,6 +21701,16 @@ pub enum SourceCardSummaryAuthority {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
+pub struct CardExample {
+    pub query: String,
+    #[serde(default = "default_card_example_tags")]
+    pub tags: Vec<String>,
+    #[serde(default = "default_card_example_fields")]
+    pub fields: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct SourceCardSummary {
     #[serde(default = "default_source_card_summary_description")]
     pub description: Option<String>,
@@ -21715,6 +21726,8 @@ pub struct SourceCardSummary {
     pub authority: SourceCardSummaryAuthority,
     #[serde(default = "default_source_card_summary_tags_pending")]
     pub tags_pending: Option<bool>,
+    #[serde(default = "default_source_card_summary_examples")]
+    pub examples: Vec<CardExample>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -39311,6 +39324,35 @@ pub struct CatalogItem {
     pub content_state: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum ExampleResultOutcome {
+    #[serde(rename = "ok")]
+    Ok,
+    #[serde(rename = "no_hit")]
+    NoHit,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ExampleResult {
+    pub example: Integer,
+    pub outcome: ExampleResultOutcome,
+    #[serde(default = "default_example_result_reason")]
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ProbeView {
+    pub ran_at: String,
+    pub failing: bool,
+    #[serde(default = "default_probe_view_examples")]
+    pub examples: Vec<ExampleResult>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CatalogCard {
@@ -39350,6 +39392,12 @@ pub struct CatalogCard {
     pub tags_pending: Option<bool>,
     #[serde(default = "default_catalog_card_card_lint")]
     pub card_lint: Option<Vec<CardLintFinding>>,
+    #[serde(default = "default_catalog_card_examples")]
+    pub examples: Vec<CardExample>,
+    #[serde(default = "default_catalog_card_probe")]
+    pub probe: Option<ProbeView>,
+    #[serde(default = "default_catalog_card_missing_fields")]
+    pub missing_fields: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -51734,6 +51782,41 @@ pub enum KnowledgeSourceUpdateInputAuthority {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
+pub struct KnowledgeSourceUpdateInputCardExample {
+    pub query: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
+    pub tags: Option<Vec<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_value"
+    )]
+    pub fields: Option<Vec<String>>,
+}
+impl KnowledgeSourceUpdateInputCardExample {
+    pub fn new(query: impl Into<String>) -> Self {
+        Self {
+            query: query.into(),
+            tags: None,
+            fields: None,
+        }
+    }
+    pub fn tags(mut self, tags: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.tags = Some(tags.into_iter().map(Into::into).collect());
+        self
+    }
+    pub fn fields(mut self, fields: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.fields = Some(fields.into_iter().map(Into::into).collect());
+        self
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct KnowledgeSourceUpdateInput {
     #[serde(
         default,
@@ -51886,6 +51969,12 @@ pub struct KnowledgeSourceUpdateInput {
         deserialize_with = "present_nullable"
     )]
     pub authority: Option<Option<KnowledgeSourceUpdateInputAuthority>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_nullable"
+    )]
+    pub examples: Option<Option<Vec<KnowledgeSourceUpdateInputCardExample>>>,
 }
 impl KnowledgeSourceUpdateInput {
     pub fn new(name: impl Into<String>) -> Self {
@@ -51916,6 +52005,7 @@ impl KnowledgeSourceUpdateInput {
             item_descriptions: None,
             item_tags: None,
             authority: None,
+            examples: None,
         }
     }
     pub fn org(mut self, org: impl Into<String>) -> Self {
@@ -52091,6 +52181,14 @@ impl KnowledgeSourceUpdateInput {
     }
     pub fn authority_null(mut self) -> Self {
         self.authority = Some(None);
+        self
+    }
+    pub fn examples(mut self, examples: Vec<KnowledgeSourceUpdateInputCardExample>) -> Self {
+        self.examples = Some(Some(examples));
+        self
+    }
+    pub fn examples_null(mut self) -> Self {
+        self.examples = Some(None);
         self
     }
     pub async fn send(
@@ -109455,6 +109553,15 @@ fn default_source_card_summary_authority() -> SourceCardSummaryAuthority {
 fn default_source_card_summary_tags_pending() -> Option<bool> {
     serde_json::from_str("null").expect("schema default")
 }
+fn default_card_example_tags() -> Vec<String> {
+    serde_json::from_str("[]").expect("schema default")
+}
+fn default_card_example_fields() -> Vec<String> {
+    serde_json::from_str("[]").expect("schema default")
+}
+fn default_source_card_summary_examples() -> Vec<CardExample> {
+    serde_json::from_str("[]").expect("schema default")
+}
 fn default_code_repo_set_documents_output_card() -> Option<SourceCardSummary> {
     serde_json::from_str("null").expect("schema default")
 }
@@ -112291,6 +112398,21 @@ fn default_catalog_card_tags_pending() -> Option<bool> {
 }
 fn default_catalog_card_card_lint() -> Option<Vec<CardLintFinding>> {
     serde_json::from_str("null").expect("schema default")
+}
+fn default_catalog_card_examples() -> Vec<CardExample> {
+    serde_json::from_str("[]").expect("schema default")
+}
+fn default_example_result_reason() -> String {
+    serde_json::from_str("\"\"").expect("schema default")
+}
+fn default_probe_view_examples() -> Vec<ExampleResult> {
+    serde_json::from_str("[]").expect("schema default")
+}
+fn default_catalog_card_probe() -> Option<ProbeView> {
+    serde_json::from_str("null").expect("schema default")
+}
+fn default_catalog_card_missing_fields() -> Vec<String> {
+    serde_json::from_str("[]").expect("schema default")
 }
 fn default_knowledge_catalog_output_sources() -> Vec<CatalogCard> {
     serde_json::from_str("[]").expect("schema default")

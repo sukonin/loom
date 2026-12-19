@@ -182,6 +182,38 @@ compares that time with its own, so the incident starts on time between refreshe
 removed source, or a source of a deactivated namespace, raises none: no pass refreshes
 it, and its last clocks row stays until the table's TTL.
 
+### Card examples
+
+A card's examples are the questions its admin says the source answers, each with the
+facet tags it filters by and the fields it relies on
+([card examples](../features/knowledge.md#card-examples-and-field-checks)).
+`catalog_probe.run` searches each over the source's copies as a viewer of the namespace
+in no group, so it proves what any reader finds and nothing a mirror's access lists keep
+to their readers. It takes no lease: it writes only its probe row in the source's
+namespace, and of two runs at once the newest row is read. The update that changes the
+examples starts a run without waiting for it; the catalogue leg's probe lane runs the
+examples again when the probe row was made for other examples (it names their digest) or
+is a day old, one card at a time beside the retags. A run that could not search an
+example records it as `unknown`, which flags nothing, so an embedder outage raises no
+incident.
+
+A source's fields come from the server, not from its worker. At the end of a full
+listing that completed (a worker's `done` commit of a whole listing, or a native turn
+that was full, complete and `ok`), `catalog_probe.record_fields` reads the distinct tag
+prefixes of the source's live copies and keeps them in its fields row. After such a
+listing those copies are the documents it listed, the unchanged ones a worker did not
+send included, so a field only unchanged documents carry is never flagged as missing.
+An example field outside that set is missing. When it changes the verdict, or the last
+probe flags the card, the examples run again, so a card flagged before its source's
+first listing clears once that listing ends. A mirrored source's fields are not read:
+the governance figures are public and nothing of a mirror leaves it.
+
+A probe row that flags its card is an `ops.incidents` incident of kind `source_contract`
+with reason `card_probe_failing`, in the same statement as `deletion_lag`
+(`catalog_store.contract_incidents`), and each governance pass publishes the count of
+active sources whose newest probe row flags their card as
+`loom.catalog.cards_probe_failing`, which the alert `LoomCatalogCardProbeFailing` reads.
+
 ## Native kinds
 
 Each native kind declares a fixed set of words (`NATIVE_WORDS`). A word it holds in
