@@ -5,11 +5,18 @@
  * items adds a changed follow item and removes it when the switch is turned off; Source
  * details list the channels waiting for their notice to the place's administrator, in
  * pages with Select all over every page, and confirm the chosen ones through the notice
- * and the statement, while a reader sees their count alone.
+ * and the statement, while a reader sees their count alone. A run that confirms every
+ * waiting channel keeps its outcome shown until Done, and a channel removed from the source
+ * leaves the waiting list as it was.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "../test/rtl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addKnowledgeSource, inspectKnowledgeSource, updateKnowledgeSource } from "../api/knowledgeSources";
+import {
+  addKnowledgeSource,
+  inspectKnowledgeSource,
+  listKnowledgeSources,
+  updateKnowledgeSource,
+} from "../api/knowledgeSources";
 import { ApiError } from "../lib/errors";
 import { listTimeTitle } from "../lib/format";
 import {
@@ -32,6 +39,7 @@ vi.mock("../api/knowledgeSources", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/knowledgeSources")>()),
   addKnowledgeSource: vi.fn(),
   inspectKnowledgeSource: vi.fn(),
+  listKnowledgeSources: vi.fn(),
   updateKnowledgeSource: vi.fn(),
 }));
 vi.mock("../lib/sharedReads", async (importOriginal) => ({
@@ -288,10 +296,68 @@ describe("a slack source's channels waiting for their notice", () => {
     expect(onChanged).toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirm channels" })).toBeNull());
-    const after = (await screen.findByRole("heading", { name: /^Channels waiting for their notice/ })).closest(
+    const left = await screen.findByRole("heading", { name: /^Channels waiting for their notice/ });
+    const after = left.closest("section") as HTMLElement;
+    expect(within(after).getAllByRole("checkbox", { name: /^#eng-/ })).toHaveLength(1);
+    // Nothing left is chosen, so Confirm… is disabled and the list's heading takes the focus.
+    expect(within(after).getByRole("button", { name: "Confirm…" })).toBeDisabled();
+    await waitFor(() => expect(left).toHaveFocus());
+  });
+
+  it("keeps the dialog open until Done when the run confirms every waiting channel", async () => {
+    vi.mocked(inspectKnowledgeSource)
+      .mockResolvedValueOnce(detail([pending(1), pending(2)]))
+      .mockResolvedValue(detail([]));
+    vi.mocked(updateKnowledgeSource).mockImplementation(async (_id, _name, body) => ({
+      ...UPDATED,
+      confirmed: body.confirm_channels ?? [],
+    }));
+    details();
+    const section = (await screen.findByRole("heading", { name: /^Channels waiting for their notice/ })).closest(
       "section",
     ) as HTMLElement;
-    expect(within(after).getAllByRole("checkbox", { name: /^#eng-/ })).toHaveLength(1);
+    fireEvent.click(within(section).getByRole("checkbox", { name: "Select all (2)" }));
+    fireEvent.click(within(section).getByRole("button", { name: "Confirm…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirm channels" });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /^I've told the members/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm 2 channels" }));
+    // The details read again list nothing waiting: the list leaves, and the dialog stays.
+    await waitFor(() => expect(inspectKnowledgeSource).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: /^Channels waiting/ })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "Confirm channels" })).toBe(dialog);
+    expect(within(dialog).getByText("Batch 1 of 1: 2 confirmed.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Every chosen channel is confirmed.")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirm channels" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("heading", { name: /^Channels/ })).toHaveFocus());
+  });
+
+  it("keeps the waiting list when a deleted channel is removed from the source", async () => {
+    const gone: KnowledgeSourceChannel = {
+      id: "C0GONE001",
+      name: "",
+      status: "channel_not_found",
+      read_from: "2026-11-01T00:00:00+00:00",
+    };
+    const waiting = detail([pending(1), pending(2)]);
+    vi.mocked(inspectKnowledgeSource).mockResolvedValue({
+      ...waiting,
+      items: [{ type: "channel", id: gone.id, read_from: gone.read_from }, FOLLOW],
+      channels: [gone, pending(1), pending(2)],
+    });
+    vi.mocked(updateKnowledgeSource).mockResolvedValue(UPDATED);
+    // The list answers the channels read, never those waiting for their notice.
+    vi.mocked(listKnowledgeSources).mockResolvedValue({ enabled: true, sources: [{ ...SOURCE, channels: [] }] });
+    details();
+    fireEvent.click(await screen.findByRole("button", { name: `Remove ${gone.id} from this source` }));
+    await waitFor(() => expect(listKnowledgeSources).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText(gone.id, { exact: false })).toBeNull());
+    expect(sentUpdates()).toEqual([{ remove_items: [{ type: "channel", id: gone.id }] }]);
+    const section = screen
+      .getByRole("heading", { name: /^Channels waiting for their notice/ })
+      .closest("section") as HTMLElement;
+    expect(within(section).getAllByRole("checkbox", { name: /^#eng-/ })).toHaveLength(2);
+    expect(inspectKnowledgeSource).toHaveBeenCalledTimes(1);
   });
 
   it("selects every waiting channel across its pages", async () => {

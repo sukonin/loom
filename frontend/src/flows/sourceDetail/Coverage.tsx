@@ -157,6 +157,7 @@ export function Coverage({
             namespace={namespace}
             detail={detail}
             expired={channels.expired}
+            focusAfterId={channels.headingId}
             onChanged={onWaitingChanged}
           />
           <SlackChannelsSection detail={detail} controls={channels} />

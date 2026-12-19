@@ -12,6 +12,7 @@ import {
   letInConfirm,
   letInLabel,
   SIGN_IN_TO_EXCLUDE,
+  waitingChannels,
   type KnowledgeSourceChannel,
   type KnowledgeSourceDetail,
   type PlaceNoun,
@@ -151,12 +152,17 @@ export function SourceDetailsDialog({
     target.focus();
     setChannelFocus(null);
   }, [channelFocus, channelsId, detail]);
-  // The channels as the list answers them now: one list call, in place.
+  // The channels as the list answers them now: one list call, in place. The list leaves out
+  // the channels waiting for their notice, which neither change touches: the details keep
+  // theirs.
   const reloadChannels = async (focus: string | null) => {
     try {
       const listed = await listKnowledgeSources({ org, namespace });
       const fresh = listed.sources.find((src) => src.name === name);
-      if (fresh) setDetail((d) => (d ? { ...d, channels: fresh.channels, items: fresh.items ?? d.items } : d));
+      if (fresh)
+        setDetail((d) =>
+          d ? { ...d, channels: [...(fresh.channels ?? []), ...waitingChannels(d)], items: fresh.items ?? d.items } : d,
+        );
     } catch (e) {
       setError(e);
       return;

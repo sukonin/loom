@@ -228,7 +228,16 @@ describe("confirming waiting channels", () => {
         backfill_days: 0,
         channels: [waiting(1)],
       } as KnowledgeSourceDetail;
-      render(<WaitingChannels org="acme" namespace="eng" detail={detail} expired={false} onChanged={vi.fn()} />);
+      render(
+        <WaitingChannels
+          org="acme"
+          namespace="eng"
+          detail={detail}
+          expired={false}
+          focusAfterId="channels"
+          onChanged={vi.fn()}
+        />,
+      );
       fireEvent.click(screen.getByRole("checkbox", { name: "#eng-1 (C00000001)" }));
       const opener = screen.getByRole("button", { name: "Confirm…" });
       opener.focus();

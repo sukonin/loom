@@ -29,6 +29,7 @@ import {
   sharedOnlyKind,
   STORE_WORDS,
   toggleInclude,
+  WAITING_HEADING,
   type PlaceNoun,
   type SourceForm,
 } from "../lib/knowledgeSources";
@@ -143,8 +144,7 @@ function SourceFields({ form, set }: { form: SourceForm; set: SetField }) {
 /** The Follow channels switch's label and what the form says under it. */
 export const FOLLOW_CHANNELS_LABEL =
   "Follow channels: read every public channel the app is in, each after its notice is confirmed";
-export const FOLLOW_NOTHING_READ =
-  "Nothing is read until you confirm each channel's notice under Channels waiting for their notice.";
+export const FOLLOW_NOTHING_READ = `Nothing is read until you confirm each channel's notice under ${WAITING_HEADING}.`;
 
 /** A slack source's channels, its follow patterns, its window of earlier threads, and a
  *  contact the notice carries, which stays in the form. */

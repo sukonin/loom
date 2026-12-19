@@ -22,6 +22,7 @@ import { outcomeWords, usd, waitingWords } from "../../../lib/corrections";
 import { fmtInt, sentenceCase } from "../../../lib/format";
 import { docsText } from "../../../lib/docsText";
 import { useAbortableEffect } from "../../../lib/hooks";
+import { WAITING_HEADING } from "../../../lib/knowledgeSources";
 import { learningSource } from "../../../lib/learningWords";
 import { kindLabel as reportKindLabel, stateLabel as reportStateLabel } from "../../../lib/reportWords";
 import { isNamespaceAdmin } from "../../../lib/role";
@@ -136,7 +137,7 @@ const KINDS: Record<string, KindSpec> = {
   // A Slack channel a source's follow item found that waits for its notice: the Library's
   // document sources, where an admin confirms it in the source's details.
   channel_pending_notice: {
-    label: "Channels waiting for their notice",
+    label: WAITING_HEADING,
     link: (e) => ({
       view: "knowledge",
       query: { sources: "open" },

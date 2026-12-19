@@ -175,10 +175,10 @@ def pending_summary(
 
 def waiting(detail: Mapping[str, Any], follow: FollowItem) -> list[tuple[str, str, str]]:
     """The followed channels of a sync state's `detail` waiting for their notice that no
-    confirmation settled since they began to wait, each (since, id, name), the longest
-    waiting first. A confirmation given for a notice that changed since settles one too:
-    the next resolution sets it waiting again, from then, for the notice as it reads. A
-    named channel the source's `follow` patterns no longer match is left out at once, as
+    confirmation settled since they began to wait, each (since, id, name), in no order: the
+    lister orders them. A confirmation given for a notice that changed since settles one
+    too: the next resolution sets it waiting again, from then, for the notice as it reads.
+    A named channel the source's `follow` patterns no longer match is left out at once, as
     the next resolution drops it."""
     stored = detail.get("slack_channels")
     confirmed = confirmations(detail.get("follow_confirmed"))
@@ -191,7 +191,7 @@ def waiting(detail: Mapping[str, Any], follow: FollowItem) -> list[tuple[str, st
             continue
         if not _settled(entry, confirmed.get(cid)):
             found.append((entry["pending_since"], cid, entry["name"]))
-    return sorted(found)
+    return found
 
 
 def resolve(

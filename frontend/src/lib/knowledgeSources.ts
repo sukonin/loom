@@ -2355,6 +2355,10 @@ export function slackFollowOnly(f: SourceForm): boolean {
 /** The `follow` states of the channels the waiting list shows, and is shown for. */
 export const WAITING_STATES: readonly string[] = ["pending_notice"];
 
+/** The waiting list's heading in a source's details, which the form, the work list and the
+ *  CLI's words name. */
+export const WAITING_HEADING = "Channels waiting for their notice";
+
 /** How to settle a waiting channel without reading it, wherever waiting channels are
  *  listed. */
 export const SETTLE_WITHOUT_READING =

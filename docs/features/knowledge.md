@@ -283,8 +283,8 @@ operation.
 - `knowledge.source.update` ([reference](../reference/operations/knowledge.md#knowledgesourceupdate)):
   in the dashboard, a source's Edit items, which also changes a Slack source's backfill
   window; `loom knowledge source update`; `loom call knowledge.source.update`. Over MCP an
-  update that sends `members_notified` or a new `optout_reaction` is refused: only a
-  person gives them.
+  update that sends `confirm_channels`, `members_notified` or a new `optout_reaction` is
+  refused: only a person gives them.
 - A Slack source's follow item: `loom knowledge source add --item-json` or
   `loom knowledge source update --item-json` with
   `{"type": "follow", "include": [...], "exclude": [...]}`, which takes no attestation;
@@ -295,7 +295,8 @@ operation.
   Add a source and Edit items have a Follow channels switch with its patterns, and the
   source's details list the channels waiting for their notice to an admin, who confirms
   them there; `loom worklist --kind channel_pending_notice` lists them too. Over MCP a
-  confirmation is refused, as it sends `members_notified`.
+  confirmation is refused, and the refusal names the dashboard place and the
+  `loom knowledge source update --confirm-channel` command.
 - `knowledge.source.set_rules` ([reference](../reference/operations/knowledge.md#knowledgesourceset_rules)):
   in the dashboard, a document's Exclude from its source… → Delete for good now on the
   Documents page, or a source's Privacy and retention… → Exclusion rules;

@@ -55,6 +55,7 @@ export function ConfirmChannelsDialog({
   channels,
   onChanged,
   onClose,
+  onCloseAutoFocus,
 }: {
   org: string;
   namespace: string;
@@ -70,6 +71,7 @@ export function ConfirmChannelsDialog({
    *  again. Called once a run ends. */
   onChanged: () => void;
   onClose: () => void;
+  onCloseAutoFocus?: (e: Event) => void;
 }) {
   const mounted = useMounted();
   const expired = useStore((s) => s.sessionExpired);
@@ -156,6 +158,7 @@ export function ConfirmChannelsDialog({
         // A batch in flight finishes before the dialog closes: Escape waits for it.
         if (!open && !busy) onClose();
       }}
+      onCloseAutoFocus={onCloseAutoFocus}
       title="Confirm channels"
       description={`Post the notice in each channel below, then confirm: Loom reads each confirmed channel of ${source} from now.`}
       footer={
