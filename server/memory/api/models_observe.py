@@ -99,6 +99,9 @@ class ObserveCrystallizeInput(BaseModel):
 class ObserveCrystallizeOutput(BaseModel):
     # How many observations were marked `crystallize:ready` for the extraction worker;
     # 0 when the session had none pending, and under LOOM_LLM_PROVIDER=none, which marks
-    # none, leaves them pending and says why in `degraded`.
+    # none and leaves them for a crystallize once an LLM is in force. `degraded` then says
+    # why. Only that crystallize, or their text reaching LOOM_OBSERVE_EXTRACT_BUFFER_CHARS
+    # (off by default), has them distilled; a session already marked when `none` took
+    # effect is distilled once an LLM is in force.
     enqueued: int = 0
     session_id: str = ""
