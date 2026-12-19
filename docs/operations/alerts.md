@@ -230,7 +230,8 @@ limit needs a higher limit for the container.
 A supervised worker failed three passes in a row; the supervisor logs
 `<worker>: DEGRADED`. A streak counts passes, so an hourly worker fires on its third failed
 pass. A process that loses the workers lease exports a streak of 0 from then on, so the
-new holder's passes decide.
+new holder's passes decide, and a worker held for an LLM under `LOOM_LLM_PROVIDER=none`
+exports 0 while it is held, since it runs no pass.
 
 First step: `/v1/admin/workers.status` (a platform admin's token) names the worker's last
 pass, the process that ran it and its error

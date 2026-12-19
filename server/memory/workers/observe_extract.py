@@ -349,9 +349,8 @@ async def _distill_session(
     extras = await _distill_extras(session, readable, context=context)
     if settings.llm_disabled():
         # LOOM_LLM_PROVIDER=none took effect during the replay, which then extracted
-        # nothing, or before the extras asked for their model: the sources stay pending,
-        # as observe.crystallize leaves them under none, and are distilled again once an
-        # LLM is in force.
+        # nothing, or before the extras asked for their model: the sources keep their
+        # READY tag and are distilled again once an LLM is in force.
         raise LLMDisabledError("LOOM_LLM_PROVIDER=none took effect during the distillation")
 
     # Mark sources DONE from the head as it is now: a key deleted or rewritten during the
@@ -562,7 +561,7 @@ async def run_pass(
                 result.events_written += distilled.events
                 result.failures.extend(distilled.extra_failures)
             except LLMDisabledError:
-                break  # no failure and no wait: the session's observations stay pending
+                break  # no failure and no wait: the session's observations stay marked ready
             except Exception as e:
                 log.exception(
                     "observe_extract failed for %s/%s/%s",
