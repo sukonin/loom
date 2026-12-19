@@ -800,7 +800,7 @@ async def test_the_knowledge_section_takes_the_notes_of_the_search_it_serves(
             raise BackendUnavailableError("the wider search failed")
         return wider
 
-    section, _, notes = await fanout._filtered_knowledge(first, widen, "support-bot", 2)
+    section, _, notes, *_ = await fanout._filtered_knowledge(first, widen, "support-bot", 2)
     assert bool(asked) is drops_a_hit
     assert notes.recheck_unavailable == [served]
     assert "_coverage_notes" not in section

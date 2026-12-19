@@ -59,6 +59,14 @@ def _postgres_columns() -> dict[str, str]:
             out[column] = m.group(2)
         elif line.startswith(" " * 8) and column:  # a column's CHECK on a line of its own
             out[column] += " " + line.strip().rstrip(",")
+    # Columns later files add, in file order, after the table's own.
+    for later in sorted(MIGRATION.parent.glob("*.sql")):
+        if later.name > MIGRATION.name:
+            for name, kind in re.findall(
+                r"ALTER TABLE loom\.namespaces ADD COLUMN IF NOT EXISTS (\w+) (.+?);",
+                later.read_text(),
+            ):
+                out[name] = kind
     return out
 
 

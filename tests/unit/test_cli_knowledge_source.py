@@ -43,6 +43,7 @@ def _args(**kw: Any) -> SimpleNamespace:
     base |= {"retention_days": None, "retention_scope": None, "follow_store": False}
     base |= {"description": None, "tag": None, "add_tag": [], "remove_tag": []}
     base |= {"clear_tags": False, "item_description": [], "item_tag": [], "authority": None}
+    base |= {"archived_on": None, "preferred": None}
     base |= {"item": [], "remove_item": [], "kind_option": []}
     return SimpleNamespace(**(base | kw))
 

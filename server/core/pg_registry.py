@@ -33,7 +33,7 @@ from collections.abc import (
     Sequence,
 )
 from contextvars import ContextVar
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from server.core import (
@@ -109,6 +109,9 @@ COLUMNS: tuple[tuple[str, str], ...] = (
     ("conversation_logging_set_at", "UInt64"),
     ("user_corrections", "Nullable(Bool)"),
     ("link_suggestions", "Nullable(Bool)"),
+    ("archived_on", "Nullable(Date)"),
+    ("preferred_namespaces", "Array(String)"),
+    ("archived_down_rank_factor", "Nullable(Float32)"),
 )
 TYPES = dict(COLUMNS)
 NAMES = tuple(TYPES)
@@ -147,6 +150,8 @@ def _kind(column: str) -> str:
         return "seconds"
     if t == "DateTime64(3)":
         return "millis"
+    if "Date" in t:
+        return "date"
     if "Float" in t:
         return "float"
     if "UInt" in t:
@@ -169,6 +174,19 @@ def _time(column: str, value: Any) -> datetime:
     return aware.replace(microsecond=aware.microsecond // 1000 * 1000)
 
 
+def _date(column: str, value: Any) -> date | None:
+    """A nullable date column's value: None for none, a day for a day or its ISO text."""
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str):
+        return date.fromisoformat(value)
+    raise ValidationError(f"{column} is not a date")
+
+
 def head_values(row: Mapping[str, Any]) -> dict[str, Any]:
     """A registry row as a writer builds it for ClickHouse, as the head's values: times
     aware UTC at their column's precision. A column the table lacks, text Postgres cannot
@@ -185,6 +203,8 @@ def head_values(row: Mapping[str, Any]) -> dict[str, Any]:
         kind = _kind(column)
         if kind in ("seconds", "millis"):
             value = _time(column, value)
+        elif kind == "date":
+            value = _date(column, value)
         elif kind == "list":
             value = [str(v) for v in value or []]
         elif kind == "int":

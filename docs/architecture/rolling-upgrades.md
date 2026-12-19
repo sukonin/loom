@@ -11267,6 +11267,26 @@ in ClickHouse as before.
      `tests/unit/test_catalog_refresh_phase.py` check the gate; the mixed-version gate
      does not check this rule.
 
+542. **Archived sources and namespaces** (`302_source_lifecycle.sql`, and the
+     namespace registry's `127_namespace_lifecycle.sql` under the Postgres authority;
+     `namespace_lifecycle.LIFECYCLE_MIGRATION`): a source card gains `archived_on` and
+     `preferred_sources`, and a namespace `archived_on`, `preferred_namespaces` and
+     `archived_down_rank_factor`. The card table is carried by `rmt_carry`, so N-1's card
+     write keeps the two card columns, and N's starts from the stored row. N-1's
+     `namespace.register` and `collection.budget_set` write a namespace row without the
+     namespace columns, which would reset them, so N writes a namespace lifecycle field,
+     through `namespace.register` or `collection.settings_set`, only once
+     `machines.fleet_at` says every live replica runs the migration: until then the call
+     answers 503 `OVERLOADED` (`reason: "rollout_incomplete"`, `retry_after_s` 30) and
+     writes nothing, and no value exists for N-1 to reset. Reads need only N's schema. N-1
+     serves a search without lifecycle labels and names `lifecycle` in `ignored_args`, as
+     it names `archived_on` and `preferred_sources` on a source write; N's labels are
+     additive, and `use_guidance.lifecycle` leaves `archived_on` and `preferred` off the
+     wire when null, so a reader of N-1's shape sees the same keys. `source_archived` is a
+     new reason value, which every client reads as a string. A rollback leaves the
+     columns, which N-1 neither reads nor writes. `tests/unit/test_namespace_lifecycle.py`
+     checks the gate, and the mixed-version gate checks the refusal and `ignored_args`.
+
 ## What checks them
 
 `scripts/gates/mixed_version.py` (`make test-mixed-version`, the `mixed-version` CI job)

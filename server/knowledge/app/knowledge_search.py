@@ -19,7 +19,13 @@ from server.core import request_work, scan_slots
 from server.core.cursor_envelope import filters_digest
 from server.core.diagnostics import private_work
 from server.core.errors import ValidationError
-from server.core.read_envelope import Coverage, LegCoverage, fanout_leg, present_coverage
+from server.core.read_envelope import (
+    Applied,
+    Coverage,
+    LegCoverage,
+    fanout_leg,
+    present_coverage,
+)
 from server.core.vectors.private_first import search_private_first
 from server.embedding import get_embedder
 from server.embedding.bound import bounded_embed
@@ -44,6 +50,7 @@ from server.knowledge.app import (
     hit_documents,
     hit_marks,
     lexical_leg,
+    lifecycle,
     live_search,
     source_publication,
     vector_index_read,
@@ -55,6 +62,7 @@ from server.knowledge.app.readable import readable_namespaces, readable_subset
 from server.knowledge.app.source_access import ReadPlan
 from server.knowledge.app.source_corpus import LostCorpus
 from server.knowledge.app.source_search_proofs import SearchProofs
+from server.knowledge.domain import lifecycle as lifecycle_domain
 from server.knowledge.domain import mark_notes, search_cursor
 from server.knowledge.domain.chunking import embedding_text
 from server.knowledge.domain.date_range import date_range
@@ -142,6 +150,20 @@ class _SearchRenderer:
         else:
             all_hits = _as_search_hits(rows)
             all_hits.sort(key=lambda hit: (hit.score, hit.similarity), reverse=True)
+        option = self.input.lifecycle
+        reach = lifecycle.reach_of(self.input.org)
+        # Another option reads the archives of every hit before ranking them; the default
+        # reads the page's beside its other reads.
+        lmap = (
+            None if option == "include" else await lifecycle.read(self.input.org, all_hits, reach)
+        )
+        applied = [lifecycle_domain.unread(option)] if option != "include" and lmap is None else []
+        archived = 0
+        if option == "exclude_archived" and lmap is not None:
+            # before the rerank: a hit left out is no reranker's input
+            all_hits, archived, applied = lifecycle_domain.apply(
+                all_hits, option, functools.partial(lifecycle.archive_for, lmap=lmap)
+            )
         if proofs is not None:
             await proofs.check()
         reranked_by = ""
@@ -150,6 +172,15 @@ class _SearchRenderer:
             if proofs is not None:
                 await proofs.check()
             reranked_by = self.endpoint if reranked else ""
+        if option == "down_rank" and lmap is not None:
+            # after the rerank: no reranker lifts an archived hit again
+            all_hits, _, applied = lifecycle_domain.apply(
+                all_hits,
+                option,
+                functools.partial(lifecycle.archive_for, lmap=lmap),
+                ranked=self.input.order != "recent",
+                reranked=bool(reranked_by),
+            )
         if self.input.collapse_sections:
             all_hits = _collapse_by_section(all_hits)
         top, next_cursor = _page(self.input, noise_last(all_hits), edge)
@@ -160,10 +191,11 @@ class _SearchRenderer:
         rules: dict[str, ReviewRules] | None = None
         if self.document_fields:
             # The reads go to the stored addresses: a hit `fill` drops is not applied.
-            found, marked, rules = await asyncio.gather(
+            found, marked, rules, lmap = await asyncio.gather(
                 _documented(self.input, top),
                 hit_marks.read(self.input.org, top, op="knowledge.search"),
                 hit_marks.reader_rules(self.input.org, top, op="knowledge.search"),
+                _given(lmap) if option != "include" else lifecycle.read(self.input.org, top, reach),
             )
         if proofs is not None:
             await proofs.check()
@@ -175,6 +207,8 @@ class _SearchRenderer:
                 # Publication checks establish access to this revision, independent of
                 # factual review.
                 hit.use_guidance = document_guidance(hit.source_class, hit._source_state)
+        if self.document_fields and lmap is not None:
+            lifecycle.label(top, lmap)
         missed = _missed(self.input, top, skipped=bool(self.skipped), dropped=bool(dropped))
         if self.gaps and missed:
             gaps_app.record_miss(
@@ -197,14 +231,22 @@ class _SearchRenderer:
             ],
             lexical_methods=self.lexical.lexical_methods(),
             tie_shortlisted_legs=self.lexical.tie_shortlisted_legs(),
+            applied=applied,
         )
         output._lexical = self.lexical.lexical_path()
+        output._archived_trimmed = archived
         if self.input.order == "recent":
             # Set, null included, only by a search ordered by date: the answer of a
             # ranked search, which is not paged, carries no such key.
             output.next_cursor = next_cursor
         output._query_vec, output._missed = self.query_vec, missed
         return output
+
+
+async def _given(
+    value: lifecycle_domain.LifecycleMap | None,
+) -> lifecycle_domain.LifecycleMap | None:
+    return value
 
 
 def knowledge_leg(
@@ -246,6 +288,7 @@ def _covered(input: KnowledgeSearchInput, output: KnowledgeSearchOutput) -> Cove
         [leg],
         sources=output._sources,
         withheld=coverage_tally.withheld(),
+        trimmed={"archived": output._archived_trimmed} if output._archived_trimmed else None,
         empty=not output.results and not live,
         view=input.coverage,
         notes=output._coverage_notes,
@@ -386,7 +429,18 @@ async def _knowledge_search(input: KnowledgeSearchInput) -> KnowledgeSearchOutpu
     if input.known_as_of is not None:
         from server.knowledge.app import past_time
 
-        return await past_time.search_past(input)
+        past = await past_time.search_past(input)
+        if input.lifecycle != "include":
+            # The archives are today's: a read at another time ranks and labels by none.
+            past.applied.append(
+                Applied(
+                    field="lifecycle",
+                    requested=input.lifecycle,
+                    served="include",
+                    reason="known_as_of",
+                )
+            )
+        return past
     # Every read below counts the copies it leaves out for their state into the answer's
     # coverage.
     with coverage_tally.collect():

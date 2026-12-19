@@ -287,6 +287,7 @@ STATIC_REACH: dict[str, tuple[str, ...]] = {
         "sdk_method",
         "dashboard",
     ),
+    "collection.settings_set": ("sdk_method",),
     "conflicts.allowlist_list": (
         "sdk_method",
         "dashboard",
@@ -1376,6 +1377,7 @@ STATIC_REACH: dict[str, tuple[str, ...]] = {
     ),
     "namespace.get": (
         "sdk_method",
+        "sdk_example",
         "plugin_hook",
         "dashboard",
     ),

@@ -17,7 +17,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal, TypedDict, cast
 
 from server.core import ch_params
@@ -47,6 +47,8 @@ CARD_DEFAULTS: dict[str, Any] = {
     "item_descriptions": {},
     "item_tags": {},
     "authority": "unrated",
+    "archived_on": None,
+    "preferred_sources": [],
 }
 ROW_COLUMNS = (
     "org",
@@ -98,6 +100,8 @@ class CardRow(TypedDict):
     item_descriptions: dict[str, str]
     item_tags: dict[str, list[str]]
     authority: str
+    archived_on: date | None
+    preferred_sources: list[str]
 
 
 def card_row(
@@ -223,6 +227,31 @@ async def read_shown_cards(
         ch,
     )
     return {(str(r["card_key"]), str(r["source_id"])): dict(r) for r in rows}
+
+
+CARD_LIFECYCLE_READ_MAX = 10_000  # not a setting: the source cards one lifecycle read returns
+
+
+async def card_lifecycles(
+    org: str, namespaces: Sequence[str], *, ch: _CHClient | None = None
+) -> list[dict[str, Any]]:
+    """namespace, card_key, source_id, archived_on, preferred_sources and authority of
+    the source cards of `namespaces`, at most CARD_LIFECYCLE_READ_MAX, a repository set's
+    (keyed with no source id) aside: what a read labels its hits with and grades them by.
+    Every card, archived or not, since each holds a grade."""
+    client = ch or _default_client()
+    rows: list[dict[str, Any]] = []
+    for part in ch_params.chunks(sorted(set(namespaces))):
+        rows += await client.query_all(
+            "SELECT namespace, card_key, source_id, archived_on, preferred_sources, authority "
+            f"FROM {TABLE_CARDS} FINAL "
+            "WHERE org = {org:String} AND namespace IN {ns:Array(String)} AND source_id != '' "
+            "LIMIT {limit:UInt32}",
+            params={"org": org, "ns": part, "limit": CARD_LIFECYCLE_READ_MAX - len(rows)},
+        )
+        if len(rows) >= CARD_LIFECYCLE_READ_MAX:
+            break
+    return rows
 
 
 async def card_next_version(

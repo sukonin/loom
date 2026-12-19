@@ -15,6 +15,7 @@ from server.memory.api.models_loom_search import SearchInput, SearchOutput
 from server.memory.api.models_search import MemorySearchInput
 from server.memory.app import past_time
 from server.memory.app.loom_search.fanout import (
+    SERVED_APPLIED,
     SERVED_LIVE_LEGS,
     SERVED_MEMORY_HITS,
     search_sections,
@@ -103,6 +104,7 @@ async def handle_search(input: SearchInput) -> SearchOutput:
         coverage = finish_coverage(cov, empty=empty, view=plan.view)
         metrics.record_coverage("search.query", coverage)
         applied = [plan.live_applied] if plan.live_applied is not None else []
+        applied += payload.pop(SERVED_APPLIED, [])
         out = SearchOutput.model_validate({**payload, "coverage": coverage, "applied": applied})
         out._memory_hits = served
         out._live_legs = live_legs

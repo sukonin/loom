@@ -1088,6 +1088,7 @@ function ScopedSourcesList({
             }}
             onShowDocuments={onShowDocuments}
             focusChannels={detailsChannels}
+            siblings={state.kind === "ready" ? state.sources.map((s) => s.name) : []}
             onClose={() => setDetails(null)}
           />
         </Suspense>
