@@ -522,13 +522,21 @@ def _llm_chosen(settings: Any, env_file: str | None) -> bool:
     # so any other model is one the settings name.
     if settings.llm_model != DEFAULT_MODEL_BY_PROVIDER["fake"]:
         return True
-    read = dotenv_values(env_file) if env_file and Path(env_file).is_file() else {}
+    # `~` expanded, as the server's settings expand it.
+    path = Path(env_file).expanduser() if env_file else None
+    read = dotenv_values(path) if path and path.is_file() else {}
     return any(read.get(key) for key in KEY_ENV_BY_PROVIDER.values())
 
 
 def _environ(key: str) -> tuple[str, str] | None:
     """`key`'s spelling and value in Lite's environment, found as the server's settings
     find it: in any letter case, the last spelling winning. None when unset."""
+    # This follows the server's current load order, not a design: it loads its settings
+    # when `server.cli.app` is imported, before its dotenv load copies the settings file
+    # into its environment (`server.core.env_file` describes the copy as first). Were the
+    # copy first, the file's spelling, later in the environment, would win over another
+    # spelling of the name, so this lookup would match the name's case on POSIX, and
+    # test_the_server_lite_starts_reads_its_environment_as_lite_finds_it changes with it.
     found = None
     for name, value in os.environ.items():
         if name.upper() == key:
@@ -536,25 +544,42 @@ def _environ(key: str) -> tuple[str, str] | None:
     return found
 
 
-def _llm_shadowing() -> list[str]:
-    """The spellings of LOOM_LLM_PROVIDER and LOOM_LLM_MODEL that Lite's environment, which
-    wins over every settings file, sets to a value the server resolves to another LLM, so
-    the preset would not choose the server's LLM. A value counts as the server resolves
-    it: an empty provider is another LLM, while an empty model or `Local` is the preset's
-    own. Empty when neither is set so."""
+def _reads_as_preset(key: str, value: str) -> bool:
+    """Whether the server's settings read `value`, set for the preset key `key` over the
+    preset's other lines, as the preset's own value. LOOM_LLM_PROVIDER and LOOM_LLM_MODEL
+    count as the server resolves the pair: an empty provider is another LLM, while an
+    empty model or `Local` is the preset's own. Any other key is validated as its settings
+    field is, so `False` or `0` reads as false and `1800.0` as 1800."""
+    from pydantic import TypeAdapter, ValidationError
+
     from server.core.llm_provider import resolve_llm_provider
+    from server.settings import Settings
 
     values = local_llm_preset.preset(local_llm_preset.LITE_BASE_URL)
 
-    def runs(over: dict[str, str]) -> tuple[str, str]:
-        pair = {**values, **over}
+    def runs(pair: dict[str, str]) -> tuple[str, str]:
         resolved = resolve_llm_provider(pair["LOOM_LLM_PROVIDER"], pair["LOOM_LLM_MODEL"])
         return resolved.provider, resolved.model
 
+    if key in ("LOOM_LLM_PROVIDER", "LOOM_LLM_MODEL"):
+        return runs({**values, key: value}) == runs(values)
+    field = Settings.model_fields[key.removeprefix("LOOM_").lower()]
+    parse = TypeAdapter(field.rebuild_annotation()).validate_python
+    try:
+        return bool(parse(value) == parse(values[key]))
+    except ValidationError:  # a value the server refuses is not the preset's
+        return False
+
+
+def _llm_shadowing() -> list[str]:
+    """The spellings of LOOM_LLM_PROVIDER and LOOM_LLM_MODEL that Lite's environment, which
+    wins over every settings file, sets to a value the server resolves to another LLM
+    (`_reads_as_preset`), so the preset would not choose the server's LLM. Empty when
+    neither is set so."""
     return [
         found[0]
         for key in ("LOOM_LLM_PROVIDER", "LOOM_LLM_MODEL")
-        if (found := _environ(key)) and runs({key: found[1]}) != runs({})
+        if (found := _environ(key)) and not _reads_as_preset(key, found[1])
     ]
 
 
@@ -623,8 +648,8 @@ def _write_local_llm(data: Path, target: Path) -> bool | None:
         print(f"✗ cannot read {path}: {e}", file=sys.stderr)
         return None
     text, changed = local_llm_preset.updated(old, values)
-    for key, value in values.items():
-        if (found := _environ(key)) and found[1] != value:
+    for key in values:
+        if (found := _environ(key)) and not _reads_as_preset(key, found[1]):
             print(f"! {found[0]} in Lite's environment wins over {SETTINGS_FILE}")
     if text == old:
         return False
@@ -640,7 +665,10 @@ def _write_local_llm(data: Path, target: Path) -> bool | None:
     print(local_llm_preset.JOBS_OFF)
     if (data / "metadata").is_dir():
         print(local_llm_preset.SAVED_WINS.format(file=SETTINGS_FILE))
-    if model not in (local_llm_preset.served_models(local_llm_preset.LITE_BASE_URL) or ()):
+    # The model server the server calls: the environment's, which wins over loom.env.
+    found = _environ("LOOM_LOCAL_LLM_BASE_URL")
+    base_url = found[1] if found else values["LOOM_LOCAL_LLM_BASE_URL"]
+    if model not in (local_llm_preset.served_models(base_url) or ()):
         print(local_llm_preset.PULL.format(model=model))
     print(local_llm_preset.CONTEXT)
     return True

@@ -352,6 +352,19 @@ def test_the_pull_is_not_asked_for_a_model_ollama_serves(
     assert local_llm_preset.PULL.format(model=MODEL) not in capsys.readouterr().out
 
 
+def test_the_pull_is_asked_of_the_model_server_lites_environment_names(
+    monkeypatch: pytest.MonkeyPatch, data: Path
+) -> None:
+    """Lite's environment wins over loom.env, so the server calls the model server it
+    names, in any letter case: fails when the check asks the preset's address."""
+    elsewhere = "http://127.0.0.1:9/v1"
+    probed: list[str] = []
+    env = {"loom_local_llm_base_url": elsewhere}
+    _lite(monkeypatch, data, health=[None, _UP], env=env, local_llm="ollama", probed=probed)
+    assert _settings_file(data) == LITE_PRESET
+    assert probed[:1] == [elsewhere]
+
+
 def test_loom_local_models_is_the_flags_environment_counterpart(
     monkeypatch: pytest.MonkeyPatch, data: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -398,16 +411,31 @@ def test_a_repeated_start_with_loom_local_models_keeps_the_files_edits(
     assert "replacing LOOM_LLM_MODEL, LOOM_LLM_REQUEST_TIMEOUT_S" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("where", ["key in loom.env", "provider in shell"])
+@pytest.mark.parametrize(
+    "where", ["key in loom.env", "key in loom.env named from ~", "provider in shell"]
+)
 def test_loom_local_models_writes_nothing_over_another_llm_and_says_so(
-    monkeypatch: pytest.MonkeyPatch, data: Path, capsys: pytest.CaptureFixture[str], where: str
+    monkeypatch: pytest.MonkeyPatch,
+    data: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    where: str,
 ) -> None:
+    """A key in loom.env counts as an LLM chosen when LOOM_ENV_FILE names that file from
+    `~` too, which the server's settings expand: fails when Lite reads the file at the
+    unexpanded path, where it finds no key and writes the preset."""
     data.mkdir()
-    before = "OPENAI_API_KEY=sk-mine\n" if where == "key in loom.env" else ""
+    before = {
+        "key in loom.env": "OPENAI_API_KEY=sk-mine\n",
+        "key in loom.env named from ~": "ANTHROPIC_API_KEY=sk-ant\n",
+    }.get(where, "")
     (data / lite.SETTINGS_FILE).write_text(before)
     env = {"LOOM_LOCAL_MODELS": "ollama"}
     if where == "provider in shell":
         env["LOOM_LLM_PROVIDER"] = "anthropic"
+    elif where == "key in loom.env named from ~":
+        env |= {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+        env["LOOM_ENV_FILE"] = f"~/{data.name}/{lite.SETTINGS_FILE}"
     started, _, code = _lite(monkeypatch, data, health=[None, _UP], env=env)
     assert code == 0 and len(started) == 2
     assert (data / lite.SETTINGS_FILE).read_text() == before
@@ -573,11 +601,13 @@ def test_the_server_lite_starts_reads_its_environment_as_lite_finds_it(
     monkeypatch: pytest.MonkeyPatch, data: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The refusal and the warning name the variables that win over loom.env in the server
-    Lite starts. That server loads its settings when `server.cli` imports them, before its
-    dotenv load copies loom.env into its environment, and they read the environment in any
-    letter case: a lower-case name wins over the file, as `_environ` finds it. Fails when
-    the server's dotenv load comes first, where the file's copy, later in the environment,
-    would win, or when Lite matches the names' case."""
+    Lite starts. This follows that server's current load order, not a design: it loads its
+    settings when `server.cli` imports them, before its dotenv load copies loom.env into
+    its environment, and they read the environment in any letter case, so a lower-case
+    name wins over the file, as `_environ` finds it. Fails when the server's dotenv load
+    comes first, where the file's copy, later in the environment, would win, or when Lite
+    matches the names' case; a change to that order changes this test and `_environ`
+    together."""
     data.mkdir()
     (data / lite.SETTINGS_FILE).write_text("".join(f"{k}={v}\n" for k, v in LITE_PRESET.items()))
     elsewhere = "http://127.0.0.1:9/v1"
@@ -841,7 +871,9 @@ def test_the_variable_stops_a_start_whose_named_settings_file_chooses_no_llm(
     assert not (data / lite.SETTINGS_FILE).exists()
 
 
-@pytest.mark.parametrize("spelling", ["relative from another directory", "symlinked parent"])
+@pytest.mark.parametrize(
+    "spelling", ["relative from another directory", "symlinked parent", "from ~"]
+)
 def test_loom_env_file_naming_the_directorys_own_loom_env_is_as_if_unset(
     monkeypatch: pytest.MonkeyPatch,
     data: Path,
@@ -851,19 +883,23 @@ def test_loom_env_file_naming_the_directorys_own_loom_env_is_as_if_unset(
 ) -> None:
     """Fails when Lite compares LOOM_ENV_FILE's text with the directory's loom.env rather
     than the file each names, resolves a relative one from the data directory rather than
-    the working directory the server reads it from, or takes any LOOM_ENV_FILE set as
-    another file: the flag would stop the start, and the variable and the question would
-    write nothing."""
+    the working directory the server reads it from, leaves a `~` unexpanded where the
+    server's settings expand it, or takes any LOOM_ENV_FILE set as another file: the flag
+    would stop the start, and the variable and the question would write nothing."""
     # Two levels down, so the relative spelling names another file from the data directory.
     cwd = tmp_path / "elsewhere" / "deeper"
     cwd.mkdir(parents=True)
     monkeypatch.chdir(cwd)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
 
     def named(directory: Path) -> str:
         """`directory`'s loom.env, spelled unlike the path Lite resolves for it."""
         target = directory / lite.SETTINGS_FILE
         if spelling == "relative from another directory":
             return os.path.relpath(target, cwd)
+        if spelling == "from ~":
+            return f"~/{target.relative_to(tmp_path).as_posix()}"
         link = tmp_path / f"{directory.name}-link"
         try:
             link.symlink_to(directory, target_is_directory=True)
@@ -972,14 +1008,44 @@ def test_a_server_whose_supervisor_is_gone_gets_the_preset_and_a_restart_note(
     assert _RESTART in out
 
 
+@pytest.mark.parametrize(
+    ("shell", "named"),
+    [
+        ({"LOOM_LLM_REQUEST_TIMEOUT_S": "60"}, "LOOM_LLM_REQUEST_TIMEOUT_S"),
+        ({"LOOM_ENTITY_EXTRACT_ENABLED": "true"}, "LOOM_ENTITY_EXTRACT_ENABLED"),
+        ({"loom_local_llm_base_url": "http://127.0.0.1:9/v1"}, "loom_local_llm_base_url"),
+        ({"LOOM_LLM_PROVIDER": " Local"}, None),
+        ({"LOOM_ENTITY_EXTRACT_ENABLED": "False"}, None),
+        ({"LOOM_MEMORY_CONFLICT_RESOLVER_ENABLED": "0"}, None),
+        ({"LOOM_LLM_REQUEST_TIMEOUT_S": "1800.0"}, None),
+    ],
+    ids=[
+        "another timeout",
+        "entity tagging on",
+        "a lower-case base url",
+        "a spelling of its provider",
+        "False",
+        "0",
+        "1800.0",
+    ],
+)
 def test_a_shell_variable_that_shadows_the_preset_is_named(
-    monkeypatch: pytest.MonkeyPatch, data: Path, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch,
+    data: Path,
+    capsys: pytest.CaptureFixture[str],
+    shell: dict[str, str],
+    named: str | None,
 ) -> None:
-    env = {"LOOM_LLM_REQUEST_TIMEOUT_S": "60"}
-    _lite(monkeypatch, data, health=[None, _UP], env=env, local_llm="ollama")
-    out = capsys.readouterr().out
-    assert "! LOOM_LLM_REQUEST_TIMEOUT_S in Lite's environment wins over loom.env" in out
-    assert "! LOOM_LLM_PROVIDER" not in out
+    """A preset key the shell sets is named, in the spelling found, when the server's
+    settings read its value as another than the preset's: fails when the value is
+    compared as text, which names a spelling of the preset's own value, or when the name
+    is matched in its case, which misses the lower-case base URL."""
+    started, _, code = _lite(monkeypatch, data, health=[None, _UP], env=shell, local_llm="ollama")
+    assert code == 0 and len(started) == 2
+    assert _settings_file(data) == LITE_PRESET
+    out = capsys.readouterr().out.splitlines()
+    warned = [line for line in out if "in Lite's environment wins over" in line]
+    assert warned == ([f"! {named} in Lite's environment wins over loom.env"] if named else [])
 
 
 def test_a_symlinked_settings_file_is_edited_where_it_points(

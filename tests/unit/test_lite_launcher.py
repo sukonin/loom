@@ -67,13 +67,14 @@ def _lite(
     local_llm: str | None = None,
     ollama: bool = False,
     models: set[str] | None = None,
+    probed: list[str] | None = None,
 ) -> tuple[list[_Proc], list[str], int]:
     """Run `loom lite` on `data` with fake children and a fake answer per health and
     readiness call (the last one repeats). An `instance` of "server" in a health body
     is the started server's. Ollama answers the first-start probe when `ollama`, and the
-    model server lists `models` (None: none answers), so no test reaches a real one. The
-    started children, what the running file said while the banner printed, and the exit
-    code."""
+    model server lists `models` (None: none answers), so no test reaches a real one; the
+    base URL of each model-server probe is added to `probed`. The started children, what
+    the running file said while the banner printed, and the exit code."""
     started: list[_Proc] = []
     shown: list[str] = []
     ready = ready or [(True, [])]
@@ -102,7 +103,13 @@ def _lite(
         lite, "print_connect", lambda **kw: shown.append((data / "lite.json").read_text())
     )
     monkeypatch.setattr(lite.local_llm_preset, "ollama_answers", lambda: ollama)
-    monkeypatch.setattr(lite.local_llm_preset, "served_models", lambda base_url: models)
+
+    def served(base_url: str) -> set[str] | None:
+        if probed is not None:
+            probed.append(base_url)
+        return models
+
+    monkeypatch.setattr(lite.local_llm_preset, "served_models", served)
     for name in (
         "LOOM_LOCAL_MODELS",
         "LOOM_INSTANCE_LABEL",
