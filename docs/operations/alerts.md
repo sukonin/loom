@@ -308,7 +308,11 @@ Causes and remedies:
   details on the dashboard or with `loom knowledge source update --confirm-channel`. A
   channel not to be read is settled by removing the app from it (it leaves the list
   after two syncs, nothing read) or by an `exclude` pattern
-  ([follow channels by name](../guides/slack-channels.md#follow-channels-by-name)).
+  ([follow channels by name](../guides/slack-channels.md#follow-channels-by-name)). A
+  confirmation made while a sync of the source runs leaves the work list at once, but
+  `notice_overdue` and `ops.incidents` can keep counting the source until a later sync
+  lists its channels: the running sync writes back the oldest waiting channel it found
+  from the confirmations it read when it started.
 
 ## LoomCodeTiersFailing
 

@@ -83,7 +83,11 @@ export function ConfirmChannelsDialog({
   const [progress, setProgress] = useState<{ batch: number; of: number } | null>(null);
   const [outcomes, setOutcomes] = useState<string[]>([]);
   const [changedNotice, setChangedNotice] = useState(false);
+  // The closing line of a run whose every batch was confirmed.
+  const [summary, setSummary] = useState<string | null>(null);
   const running = useRef(false);
+  // Chosen channels that left the selection because they no longer waited, over every run.
+  const dropped = useRef(0);
   const pages = Math.max(1, Math.ceil(remaining.length / CHANNEL_PAGE));
   useEffect(() => {
     if (page >= pages) setPage(pages - 1);
@@ -96,7 +100,9 @@ export function ConfirmChannelsDialog({
     running.current = true;
     setOutcomes([]);
     setChangedNotice(false);
-    const ids = remaining.map((c) => c.id);
+    setSummary(null);
+    let left = remaining;
+    const ids = left.map((c) => c.id);
     const batches: string[][] = [];
     for (let i = 0; i < ids.length; i += MAX_CONFIRM_CHANNELS) batches.push(ids.slice(i, i + MAX_CONFIRM_CHANNELS));
     let changed = false;
@@ -114,7 +120,8 @@ export function ConfirmChannelsDialog({
           const confirmed = new Set(out.confirmed ?? batch);
           changed = true;
           if (!mounted.current) return;
-          setRemaining((rest) => rest.filter((c) => !confirmed.has(c.id)));
+          left = left.filter((c) => !confirmed.has(c.id));
+          setRemaining(left);
           setOutcomes((lines) => [...lines, `${at}: ${confirmed.size} confirmed.`]);
         } catch (e) {
           if (!mounted.current) return;
@@ -130,10 +137,14 @@ export function ConfirmChannelsDialog({
           } else if (refusedFor(e, "not_pending")) {
             const stale = new Set(namedIds(e));
             changed = true;
-            setRemaining((rest) => rest.filter((c) => !stale.has(c.id)));
+            const before = left.length;
+            left = left.filter((c) => !stale.has(c.id));
+            dropped.current += before - left.length;
+            setRemaining(left);
+            const next = left.length > 0 ? "Confirm the rest again." : "Nothing is left to confirm.";
             setOutcomes((lines) => [
               ...lines,
-              `${at}: ${stale.size} no longer ${stale.size === 1 ? "waits" : "wait"} for the notice. Confirm the rest again.`,
+              `${at}: ${stale.size} no longer ${stale.size === 1 ? "waits" : "wait"} for the notice. ${next}`,
             ]);
           } else {
             setOutcomes((lines) => [...lines, `${at}: ${humanizeError(e, { bare: true })}`]);
@@ -141,6 +152,12 @@ export function ConfirmChannelsDialog({
           return;
         }
       }
+      if (mounted.current && left.length === 0)
+        setSummary(
+          dropped.current === 0
+            ? "Every chosen channel is confirmed."
+            : "Every chosen channel still waiting is confirmed.",
+        );
     } finally {
       running.current = false;
       if (mounted.current) setProgress(null);
@@ -242,7 +259,7 @@ export function ConfirmChannelsDialog({
           {outcomes.map((line) => (
             <p key={line}>{line}</p>
           ))}
-          {done && <p>Every chosen channel is confirmed.</p>}
+          {summary && <p>{summary}</p>}
         </div>
       )}
     </DialogFrame>

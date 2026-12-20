@@ -219,7 +219,7 @@ function EditSourceItems({ org, namespace, source, canManage, onClose, onUpdated
   const problems = sourceLinkProblems(source.kind, links);
   // The server refuses removing every item: a source with none is retired instead. A slack
   // source's follow item is no row, and it stays unless the switch is turned off.
-  if (rows > 0 && removals === rows && links.length === 0 && !following)
+  if ((rows > 0 || storedFollow !== null) && removals === rows && links.length === 0 && !following)
     problems.push("A source keeps at least one item: retire the source to remove them all.");
   if (following) problems.push(...followPatternProblems(includeText, excludeText));
   if (storedDays !== null && !daysValid) problems.push(BACKFILL_PROBLEM);

@@ -255,6 +255,9 @@ for [its notice](../guides/slack-channels.md#follow-channels-by-name), and
 `source_notice_waiting`). A namespace admin settles each one in the namespace's
 [work list](../features/namespaces-and-sharing.md#channels-waiting-for-their-notice-in-the-worklist):
 a confirmation leaves the count once the read after it starts, at most a minute later.
+A confirmation made while a sync of the source runs can stay counted until a later sync
+lists the source's channels: the running sync writes back the count and the oldest
+channel it took from the confirmations it read when it started.
 Both counts take only the sources every reader of their namespace sees,
 never a mirrored or a person's connected one. They are read under the same rule as the
 request counts, and `sources.read` answers in the same words; it is also `unread` when

@@ -194,6 +194,35 @@ describe("confirming waiting channels", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm 2 channels" }));
     await waitFor(() => expect(sent()).toHaveLength(2));
     expect(sent()[1]?.confirm_channels).toEqual(["C00000001", "C00000003"]);
+    expect(await screen.findByText("Every chosen channel still waiting is confirmed.")).toBeInTheDocument();
+    expect(screen.queryByText("Every chosen channel is confirmed.")).toBeNull();
+  });
+
+  it("says nothing is left, and claims no confirmation, when every chosen channel stopped waiting", async () => {
+    vi.mocked(updateKnowledgeSource).mockRejectedValueOnce(
+      new ApiError({
+        status: 400,
+        code: "BAD_CONFIG",
+        message: "confirm_channels: 2 of the channels are no longer waiting for their notice",
+        detail: {
+          reason: "not_pending",
+          channels: [
+            { id: "C00000001", name: "eng-1", follow: "reading" },
+            { id: "C00000002", name: "eng-2", follow: "" },
+          ],
+        },
+      }),
+    );
+    const { onChanged } = confirmDialog([waiting(1), waiting(2)]);
+    tick();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm 2 channels" }));
+    expect(
+      await screen.findByText("Batch 1 of 1: 2 no longer wait for the notice. Nothing is left to confirm."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+    expect(screen.queryByText(/Every chosen channel/)).toBeNull();
+    expect(screen.queryByText(/Confirm the rest again/)).toBeNull();
+    expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
   it("hashes the notice on a page without Web Crypto, as one served over plain HTTP", async () => {

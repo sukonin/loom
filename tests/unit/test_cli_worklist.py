@@ -720,6 +720,13 @@ def test_each_kind_names_the_command_that_reads_or_settles_it(
     assert set(cli_worklist.READ_COMMANDS) == set(READS) <= set(BY_NAME)
     # A settle command is the server CLI's, for a kind no command reads.
     assert set(cli_worklist.SETTLE_COMMANDS) == set(SETTLES) <= set(BY_NAME) - set(READS)
+    # A read command still reads: not the server CLI's command, not an update, and no
+    # `loom call` of an op that settles a kind.
+    settle_ops = {k.settle_op for k in KINDS if k.settle_op}
+    for words, _ in cli_worklist.READ_COMMANDS.values():
+        first, *rest = words.split()
+        assert first != "knowledge" and "update" not in rest, words
+        assert first != "call" or rest[0] not in settle_ops, words
     # The drafts are read among the curator's, not among every producer's candidates.
     drafts = cli_worklist.READ_COMMANDS[CURATOR_DRAFT_KIND][0].split()
     assert drafts[drafts.index("--source-kind") + 1] == CURATOR_DRAFT_KIND

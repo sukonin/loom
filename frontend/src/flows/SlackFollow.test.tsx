@@ -2,12 +2,13 @@
  * Following a slack source's channels by name on the dashboard: the add form's Follow
  * channels switch sends a follow item and adds it with no statement, a pattern the server
  * would refuse is named before any call, and a refusal the server words is shown; Edit
- * items adds a changed follow item and removes it when the switch is turned off; Source
- * details list the channels waiting for their notice to the place's administrator, in
- * pages with Select all over every page, and confirm the chosen ones through the notice
- * and the statement, while a reader sees their count alone. A run that confirms every
- * waiting channel keeps its outcome shown until Done, and a channel removed from the source
- * leaves the waiting list as it was.
+ * items adds a changed follow item and removes it when the switch is turned off, unless
+ * it is the last item of a source that names no channel; Source details list the channels
+ * waiting for their notice to the place's administrator, in pages with Select all over
+ * every page, and confirm the chosen ones through the notice and the statement, while a
+ * reader sees their count alone. A run that confirms every waiting channel keeps its
+ * outcome shown until Done, and a channel removed from the source leaves the waiting list
+ * as it was.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "../test/rtl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -219,6 +220,16 @@ describe("editing a slack source's follow item", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(onUpdated).toHaveBeenCalled());
     expect(sentUpdates()).toEqual([{ remove_items: [{ type: "follow" }] }]);
+  });
+
+  it("keeps the follow item of a source that names no channel", () => {
+    edit({ ...SOURCE, items: [FOLLOW], channels: [{ ...pending(1), follow: "reading" }] });
+    fireEvent.click(screen.getByRole("switch", { name: FOLLOW_CHANNELS_LABEL }));
+    expect(screen.getByText(/^A source keeps at least one item/)).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "Save changes" });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(updateKnowledgeSource).not.toHaveBeenCalled();
   });
 
   it("turns following on for a source that names its channels", async () => {
